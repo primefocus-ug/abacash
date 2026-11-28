@@ -246,3 +246,30 @@ LINE 1: ...ession_data", "django_session"."expire_date" FROM "django_se...
 2026-11-28 14:40:58 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
 2026-11-28 14:41:03 [INFO] django.server: "GET /loans/1959be1f-c38f-425b-af9e-07b01af87166/ HTTP/1.1" 200 223309
 2026-11-28 14:41:05 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 14:45:53 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-11-28 14:46:04 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217285
+2026-11-28 14:46:06 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 17:50:53 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-11-28 17:51:22 [WARNING] django.request: Not Found: /favicon.ico
+2026-11-28 17:51:22 [WARNING] django.server: "GET /favicon.ico HTTP/1.1" 404 3755
+2026-11-28 17:51:23 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 17:51:24 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217285
+2026-11-28 17:51:25 [INFO] django.server: "GET /manifest.webmanifest HTTP/1.1" 200 800
+2026-11-28 17:51:27 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 17:51:27 [INFO] django.server: "GET /loans/1959be1f-c38f-425b-af9e-07b01af87166/ HTTP/1.1" 200 223309
+2026-11-28 17:51:29 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 17:51:32 [INFO] django.server: "GET /loans/1959be1f-c38f-425b-af9e-07b01af87166/edit/ HTTP/1.1" 200 229750
+2026-11-28 17:51:35 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 17:51:57 [INFO] django.server: "GET /loans/schedule-preview/?csrfmiddlewaretoken=QQJSXc3ya0h9gHexAfchX6Uu8kvWFXegBArF62yrbZBvYMpPKGnUyWOiESllIKZb&client_id=14270624-d354-427f-8794-a8b9eb809830&draft_id=1959be1f-c38f-425b-af9e-07b01af87166&product=1&interest_method=COMPOUND&principal=10000.00&term_months=7&frequency=MONTHLY&purpose=sss&processing_fee_enabled=on&processing_fee_percent_override=&penalty_enabled=on&penalty_rate_override=&edit_reason=rgtgt HTTP/1.1" 200 5405
+2026-11-28 17:51:58 [INFO] django.server: "POST /loans/1959be1f-c38f-425b-af9e-07b01af87166/edit/ HTTP/1.1" 302 0
+2026-11-28 17:51:58 [INFO] django.server: "GET /loans/1959be1f-c38f-425b-af9e-07b01af87166/ HTTP/1.1" 200 224491
+2026-11-28 17:52:00 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 17:52:17 [INFO] django.server: "GET /loans/1959be1f-c38f-425b-af9e-07b01af87166/edit/ HTTP/1.1" 200 229753
+2026-11-28 17:52:19 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 17:52:32 [INFO] django.server: "GET /loans/schedule-preview/?csrfmiddlewaretoken=KuWUSdkmqz0Fx52ZeZvXDmMrTy2oX7mkveEH13Pfryk1fadhoqGAecGfp6SN0U7f&client_id=14270624-d354-427f-8794-a8b9eb809830&draft_id=1959be1f-c38f-425b-af9e-07b01af87166&product=1&interest_method=COMPOUND&principal=10000.00&term_months=7&frequency=MONTHLY&purpose=sss&processing_fee_enabled=on&processing_fee_percent_override=&penalty_enabled=on&penalty_rate_override=&edit_reason=aa HTTP/1.1" 200 5405
+2026-11-28 17:52:33 [INFO] django.server: "POST /loans/1959be1f-c38f-425b-af9e-07b01af87166/edit/ HTTP/1.1" 302 0
+2026-11-28 17:52:33 [INFO] django.server: "GET /loans/1959be1f-c38f-425b-af9e-07b01af87166/ HTTP/1.1" 200 224491
+2026-11-28 17:52:35 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 17:53:04 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-11-28 18:05:19 [INFO] django.utils.autoreload: /home/prime-focus/Documents/aba/abacash/loans/views.py changed, reloading.
+2026-11-28 18:05:21 [INFO] django.utils.autoreload: Watching for file changes with StatReloader

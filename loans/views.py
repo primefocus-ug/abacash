@@ -1185,6 +1185,10 @@ def loan_edit(request, pk):
             return redirect("loans:edit", pk=loan.pk)
         if loan.payments.exists():
             # Repayments are tied to the schedule, so only the purpose can change here.
+            ignored = [
+                label for name, label in _LOCKED_FIELD_LABELS
+                if name in request.POST and _locked_field_differs(name, request.POST.get(name, ""), loan)
+            ]
             old_purpose = loan.purpose or ""
             new_purpose = request.POST.get("purpose", old_purpose).strip()
             if new_purpose != old_purpose:
@@ -1194,11 +1198,20 @@ def loan_edit(request, pk):
                            changes={"purpose": [old_purpose, new_purpose]},
                            request=request, remarks=edit_reason)
                 messages.success(request, f"Purpose of {loan.loan_number} updated and logged.")
-            else:
+            if ignored:
+                messages.warning(
+                    request,
+                    "Not changed because this loan has payments: " + ", ".join(ignored) + ". Only the purpose can be edited.",
+                )
+            if not ignored and new_purpose == old_purpose:
                 messages.info(request, "No change made.")
             return redirect("loans:detail", pk=loan.pk)
 
     client = loan.client
+    locked_fields = (
+        list(_LOCKED_FIELD_LABELS)
+        if (not open_stage and loan.payments.exists()) else []
+    )
     products = LoanProduct.objects.filter(is_active=True)
     can_override_loan_fees = request.user.can("can_override_loan_fees")
     can_change_loan_interest_method = request.user.can("can_change_loan_interest_method")
@@ -1380,6 +1393,7 @@ def loan_edit(request, pk):
 
     return render(request, "loans/apply_step2.html", {
         "client": client,
+        "locked_fields": locked_fields,
         "products": products,
         "available_guarantors": available_guarantors,
         "schedule_rows": schedule_rows,
@@ -2638,6 +2652,34 @@ def loan_draft_delete(request, pk):
     loan.delete()
     messages.success(request, f"Draft {ref} deleted.")
     return redirect("loans:list")
+
+
+_LOCKED_FIELD_LABELS = (
+    ("product", "Loan product"),
+    ("principal", "Amount"),
+    ("term_months", "Term"),
+    ("frequency", "Repayment frequency"),
+    ("interest_method", "Interest method"),
+)
+
+
+def _locked_field_differs(name, posted, loan):
+    """True when a posted value for a locked field differs from the saved loan."""
+    posted = (posted or "").strip()
+    if name == "product":
+        return posted != str(loan.product_id)
+    if name == "principal":
+        try:
+            return Decimal(posted) != loan.principal_amount
+        except (InvalidOperation, ValueError):
+            return True
+    if name == "term_months":
+        return posted != str(loan.term_months)
+    if name == "frequency":
+        return posted != loan.repayment_frequency
+    if name == "interest_method":
+        return posted != loan.interest_method
+    return False
 
 
 EDIT_FIELDS = (

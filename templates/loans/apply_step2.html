@@ -4,6 +4,13 @@
 {% block page_title %}New Loan Application{% endblock %}
 
 {% block content %}
+{% if locked_fields %}
+<div class="card mb-3" style="border-color:#f59e0b;padding:12px;">
+  <strong>Locked: this loan has payments.</strong>
+  Amount, term, rate and schedule cannot be changed because repayments are tied to them.
+  You can still edit the purpose (a reason is required). Locked fields: {% for name, label in locked_fields %}{{ label }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+</div>
+{% endif %}
 <style>
 /* ─────────────────────────────────────────────────────────────
    Loan Application — minimal modern UI
@@ -914,4 +921,14 @@
   updateSummary(Boolean(document.getElementById('schedule-preview-meta')));
 })();
 </script>
+{% if locked_fields %}
+<script>
+  {% for name, label in locked_fields %}
+  document.querySelectorAll('[name="{{ name }}"]').forEach(function (el) {
+    el.disabled = true;
+    el.title = 'Locked: this loan has payments';
+  });
+  {% endfor %}
+</script>
+{% endif %}
 {% endblock %}
