@@ -1183,35 +1183,8 @@ def loan_edit(request, pk):
         if not edit_reason:
             messages.error(request, "Enter a reason for this change.")
             return redirect("loans:edit", pk=loan.pk)
-        if loan.payments.exists():
-            # Repayments are tied to the schedule, so only the purpose can change here.
-            ignored = [
-                label for name, label in _LOCKED_FIELD_LABELS
-                if name in request.POST and _locked_field_differs(name, request.POST.get(name, ""), loan)
-            ]
-            old_purpose = loan.purpose or ""
-            new_purpose = request.POST.get("purpose", old_purpose).strip()
-            if new_purpose != old_purpose:
-                loan.purpose = new_purpose
-                loan.save()
-                log_action(request.user, AuditLog.Action.UPDATE, loan,
-                           changes={"purpose": [old_purpose, new_purpose]},
-                           request=request, remarks=edit_reason)
-                messages.success(request, f"Purpose of {loan.loan_number} updated and logged.")
-            if ignored:
-                messages.warning(
-                    request,
-                    "Not changed because this loan has payments: " + ", ".join(ignored) + ". Only the purpose can be edited.",
-                )
-            if not ignored and new_purpose == old_purpose:
-                messages.info(request, "No change made.")
-            return redirect("loans:detail", pk=loan.pk)
-
     client = loan.client
-    locked_fields = (
-        list(_LOCKED_FIELD_LABELS)
-        if (not open_stage and loan.payments.exists()) else []
-    )
+    locked_fields = []
     products = LoanProduct.objects.filter(is_active=True)
     can_override_loan_fees = request.user.can("can_override_loan_fees")
     can_change_loan_interest_method = request.user.can("can_change_loan_interest_method")
@@ -1294,6 +1267,19 @@ def loan_edit(request, pk):
 
             # Handle full POST submit
             if request.method == "POST" and data.get("action") == "submit":
+                # Payments already received: keep them, reapply to the new schedule.
+                old_rows = list(LoanSchedule.objects.filter(loan=loan).order_by("period_number"))
+                paid_so_far = sum((r.amount_paid for r in old_rows), Decimal("0"))
+                overpaid = Decimal("0")
+                if paid_so_far > 0:
+                    LoanScheduleSnapshot.objects.create(
+                        loan=loan,
+                        created_by=request.user,
+                        reason=f"Loan edit: {edit_reason}",
+                        old_schedule_rows=[serialize_schedule_row(r) for r in old_rows],
+                        old_loan_fields=serialize_loan_snapshot_fields(loan),
+                    )
+
                 # Update loan fields
                 loan.product = product
                 loan.principal_amount = principal
@@ -1350,6 +1336,15 @@ def loan_edit(request, pk):
                     )
                     for row in schedule_rows
                 ])
+                if paid_so_far > 0:
+                    overpaid = _reapply_payments_to_schedule(loan, paid_so_far)
+                    if loan.outstanding_balance == 0 and loan.status == Loan.Status.ACTIVE:
+                        loan.status = Loan.Status.COMPLETED
+                        loan.completion_date = timezone.localdate()
+                    elif loan.outstanding_balance > 0 and loan.status == Loan.Status.COMPLETED:
+                        loan.status = Loan.Status.ACTIVE
+                        loan.completion_date = None
+                    loan.save()
 
                 # Replace guarantees: adjust guarantor liabilities safely
                 # Subtract old guarantees from guarantors
@@ -1385,6 +1380,11 @@ def loan_edit(request, pk):
                                changes=_loan_edit_diff(edit_snapshot, _loan_edit_snapshot(loan)),
                                request=request, remarks=edit_reason)
 
+                if overpaid > 0:
+                    messages.warning(
+                        request,
+                        f"Payments already received exceed the new total by {overpaid}. Review the loan.",
+                    )
                 messages.success(request, f"Loan {loan.loan_number} updated.")
                 return redirect("loans:detail", pk=loan.pk)
 
@@ -2654,32 +2654,31 @@ def loan_draft_delete(request, pk):
     return redirect("loans:list")
 
 
-_LOCKED_FIELD_LABELS = (
-    ("product", "Loan product"),
-    ("principal", "Amount"),
-    ("term_months", "Term"),
-    ("frequency", "Repayment frequency"),
-    ("interest_method", "Interest method"),
-)
+def _reapply_payments_to_schedule(loan, paid_total):
+    """Rebuild paid status on a freshly generated schedule.
 
-
-def _locked_field_differs(name, posted, loan):
-    """True when a posted value for a locked field differs from the saved loan."""
-    posted = (posted or "").strip()
-    if name == "product":
-        return posted != str(loan.product_id)
-    if name == "principal":
-        try:
-            return Decimal(posted) != loan.principal_amount
-        except (InvalidOperation, ValueError):
-            return True
-    if name == "term_months":
-        return posted != str(loan.term_months)
-    if name == "frequency":
-        return posted != loan.repayment_frequency
-    if name == "interest_method":
-        return posted != loan.interest_method
-    return False
+    Applies `paid_total` to the rows in period order. Returns any amount
+    left over after every row is paid (an overpayment against the new terms).
+    Sets loan.outstanding_balance from what is still owed.
+    """
+    today = timezone.localdate()
+    remaining = Decimal(paid_total)
+    rows = list(LoanSchedule.objects.filter(loan=loan).order_by("period_number"))
+    for row in rows:
+        applied = min(row.total_payment, remaining) if remaining > 0 else Decimal("0")
+        remaining -= applied
+        row.amount_paid = applied
+        if row.total_payment > 0 and applied >= row.total_payment:
+            row.status = LoanSchedule.Status.PAID
+        elif applied > 0:
+            row.status = LoanSchedule.Status.PARTIAL
+        else:
+            row.status = LoanSchedule.Status.OVERDUE if row.due_date < today else LoanSchedule.Status.PENDING
+        row.save(update_fields=["amount_paid", "status"])
+    loan.outstanding_balance = sum(
+        (max(r.total_payment - r.amount_paid, Decimal("0")) for r in rows), Decimal("0"),
+    )
+    return remaining
 
 
 EDIT_FIELDS = (
