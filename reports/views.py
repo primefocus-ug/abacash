@@ -2127,3 +2127,332 @@ def staff_performance_download(request):
                    "col_widths": [40*mm, 25*mm, 35*mm, 35*mm, 25*mm, 22*mm, 25*mm],
                    "body_rows": body_rows}],
     )
+
+
+# ---------------------------------------------------------------------------
+# Interest & principal reports
+# ---------------------------------------------------------------------------
+# Built from two sources only, so these reconcile with the rest of the system:
+#   * Expected interest -> LoanSchedule.interest_due   (what the contract says)
+#   * Interest paid     -> Payment.interest_paid       (what was actually received)
+# Principal balance = principal_amount minus allocated principal payments.
+# Loan.outstanding_balance is deliberately NOT used: it holds the total still
+# owed (principal + interest + fees), so it would overstate the principal.
+
+def _as_of(request):
+    try:
+        return parse_date(request.GET.get("as_of") or "") or _today()
+    except ValueError:
+        return _today()
+
+
+def _sum_by_loan(payments, field):
+    """{loan_id: sum of field} in a single grouped query."""
+    rows = payments.order_by().values("loan_id").annotate(t=Sum(field))
+    return {r["loan_id"]: r["t"] or ZERO for r in rows}
+
+
+def _weighted_rate(loans):
+    """Monthly interest rate weighted by principal (ZERO when there is no principal)."""
+    total = sum((l.principal_amount for l in loans), ZERO)
+    if not total:
+        return ZERO
+    return sum((l.interest_rate_monthly * l.principal_amount for l in loans), ZERO) / total
+
+
+def _pct(value):
+    return f"{value:.2f}%"
+
+
+# ----- Expected interest (schedule, by due date) ---------------------------
+def _expected_interest_data(request):
+    date_from, date_to = _period(request)
+    product_id = request.GET.get("product", "")
+    entries = (
+        LoanSchedule.objects
+        .filter(due_date__gte=date_from, due_date__lte=date_to, loan__status__in=DISBURSED)
+        .exclude(status=LoanSchedule.Status.WAIVED)
+        .select_related("loan__client", "loan__product")
+    )
+    entries = _branch(entries, request, "loan__branch_id")
+    if product_id:
+        entries = entries.filter(loan__product_id=product_id)
+
+    per_loan = {}
+    for e in entries:
+        rec = per_loan.setdefault(e.loan_id, {
+            "loan": e.loan, "installments": 0, "expected": ZERO, "paid": 0, "open": 0,
+        })
+        rec["installments"] += 1
+        rec["expected"] += e.interest_due
+        if e.status == LoanSchedule.Status.PAID:
+            rec["paid"] += 1
+        else:
+            rec["open"] += 1
+
+    rows = sorted(per_loan.values(), key=lambda r: r["loan"].loan_number)
+    return {
+        "rows": rows,
+        "total_expected": sum((r["expected"] for r in rows), ZERO),
+        "total_installments": sum(r["installments"] for r in rows),
+        "date_from": date_from, "date_to": date_to, "product_id": product_id,
+    }
+
+
+@_require_manager
+def expected_interest_report(request):
+    d = _expected_interest_data(request)
+    d["products"] = LoanProduct.objects.filter(is_active=True)
+    return render(request, "reports/expected_interest.html", d)
+
+
+@_require_manager
+def expected_interest_download(request):
+    d = _expected_interest_data(request)
+    body_rows = [
+        [p(r["loan"].loan_number), p(escape(r["loan"].client.full_name)), p(escape(r["loan"].product.name)),
+         p(str(r["installments"])), p(_ugx(r["expected"])), p(str(r["paid"])), p(str(r["open"]))]
+        for r in d["rows"]
+    ]
+    totals_row = [
+        p(""), p(""), p("<b>TOTAL</b>", CELL_BOLD), p(f"<b>{d['total_installments']}</b>", CELL_BOLD),
+        p(f"<b>{_ugx(d['total_expected'])}</b>", CELL_BOLD), p(""), p(""),
+    ]
+    return build_report_pdf(
+        request, filename=f"ExpectedInterest-{_today()}.pdf", title="Expected Interest Report",
+        subtitle=f"Installments due {d['date_from']} to {d['date_to']} | Waived installments excluded | "
+                 f"Generated: {_stamp()}",
+        landscape=True,
+        sections=[{
+            "heading": None,
+            "head_row": ["Loan #", "Client", "Product", "Installments", "Expected Interest",
+                         "Paid", "Open"],
+            "col_widths": [28*mm, 60*mm, 46*mm, 26*mm, 40*mm, 22*mm, 22*mm],
+            "body_rows": body_rows, "totals_row": totals_row,
+        }],
+    )
+
+
+# ----- Interest paid (payments, by payment date) ---------------------------
+def _interest_paid_data(request):
+    date_from, date_to = _period(request)
+    product_id = request.GET.get("product", "")
+    payments = _payments_qs(request, date_from, date_to)
+    if product_id:
+        payments = payments.filter(loan__product_id=product_id)
+
+    agg = {
+        r["loan_id"]: r for r in
+        payments.order_by().values("loan_id").annotate(interest=Sum("interest_paid"), count=Count("id"))
+    }
+    loans = Loan.objects.filter(pk__in=list(agg)).select_related("client", "product")
+    rows = [{
+        "loan": l,
+        "interest_paid": agg[l.pk]["interest"] or ZERO,
+        "payment_count": agg[l.pk]["count"],
+    } for l in loans]
+    rows.sort(key=lambda r: r["interest_paid"], reverse=True)
+    return {
+        "rows": rows,
+        "total_interest": sum((r["interest_paid"] for r in rows), ZERO),
+        "payment_count": sum(r["payment_count"] for r in rows),
+        "date_from": date_from, "date_to": date_to, "product_id": product_id,
+    }
+
+
+@_require_manager
+def interest_paid_report(request):
+    d = _interest_paid_data(request)
+    d["products"] = LoanProduct.objects.filter(is_active=True)
+    return render(request, "reports/interest_paid.html", d)
+
+
+@_require_manager
+def interest_paid_download(request):
+    d = _interest_paid_data(request)
+    body_rows = [
+        [p(r["loan"].loan_number), p(escape(r["loan"].client.full_name)), p(escape(r["loan"].product.name)),
+         p(str(r["payment_count"])), p(_ugx(r["interest_paid"]))]
+        for r in d["rows"]
+    ]
+    totals_row = [
+        p(""), p(""), p("<b>TOTAL</b>", CELL_BOLD), p(f"<b>{d['payment_count']}</b>", CELL_BOLD),
+        p(f"<b>{_ugx(d['total_interest'])}</b>", CELL_BOLD),
+    ]
+    return build_report_pdf(
+        request, filename=f"InterestPaid-{_today()}.pdf", title="Interest Paid Report",
+        subtitle=f"Payments {d['date_from']} to {d['date_to']} | Allocated payments only | "
+                 f"Generated: {_stamp()}",
+        landscape=True,
+        sections=[{
+            "heading": None,
+            "head_row": ["Loan #", "Client", "Product", "Payments", "Interest Paid"],
+            "col_widths": [28*mm, 70*mm, 56*mm, 30*mm, 50*mm],
+            "body_rows": body_rows, "totals_row": totals_row,
+        }],
+    )
+
+
+# ----- Interest rates (loan book, by disbursement) -------------------------
+def _interest_rate_data(request):
+    loans = list(_loan_book_qs(request))
+
+    by_product = defaultdict(list)
+    for l in loans:
+        by_product[l.product].append(l)
+    summary = [{
+        "product": product, "count": len(items),
+        "principal": sum((l.principal_amount for l in items), ZERO),
+        "avg_rate": _weighted_rate(items),
+        "min_rate": min(l.interest_rate_monthly for l in items),
+        "max_rate": max(l.interest_rate_monthly for l in items),
+    } for product, items in by_product.items()]
+    summary.sort(key=lambda r: r["product"].name)
+
+    rows = [{
+        "loan": l,
+        "annual_rate": l.interest_rate_monthly * 12,
+    } for l in loans]
+    rates = [l.interest_rate_monthly for l in loans]
+    return {
+        "rows": rows,
+        "summary": summary,
+        "portfolio_rate": _weighted_rate(loans),
+        "portfolio_annual": _weighted_rate(loans) * 12,
+        "min_rate": min(rates, default=ZERO),
+        "max_rate": max(rates, default=ZERO),
+        "total_principal": sum((l.principal_amount for l in loans), ZERO),
+        "total_interest": sum((l.total_interest for l in loans), ZERO),
+        "date_from": request.GET.get("date_from", ""),
+        "date_to": request.GET.get("date_to", ""),
+        "product_id": request.GET.get("product", ""),
+    }
+
+
+@_require_manager
+def interest_rate_report(request):
+    d = _interest_rate_data(request)
+    d["products"] = LoanProduct.objects.filter(is_active=True)
+    return render(request, "reports/interest_rates.html", d)
+
+
+@_require_manager
+def interest_rate_download(request):
+    d = _interest_rate_data(request)
+    body_rows = [
+        [p(r["loan"].loan_number), p(escape(r["loan"].client.full_name)), p(escape(r["loan"].product.name)),
+         p(r["loan"].get_interest_method_display()), p(_pct(r["loan"].interest_rate_monthly)),
+         p(_pct(r["annual_rate"])), p(f"{r['loan'].term_months} mo"),
+         p(_ugx(r["loan"].principal_amount)), p(_ugx(r["loan"].total_interest))]
+        for r in d["rows"]
+    ]
+    totals_row = [
+        p(""), p(""), p("<b>PORTFOLIO</b>", CELL_BOLD), p(""),
+        p(f"<b>{_pct(d['portfolio_rate'])}</b>", CELL_BOLD), p(f"<b>{_pct(d['portfolio_rate'] * 12)}</b>", CELL_BOLD),
+        p(""), p(f"<b>{_ugx(d['total_principal'])}</b>", CELL_BOLD), p(f"<b>{_ugx(d['total_interest'])}</b>", CELL_BOLD),
+    ]
+    summary_rows = [
+        [p(escape(s["product"].name)), p(str(s["count"])), p(_ugx(s["principal"])),
+         p(_pct(s["avg_rate"])), p(_pct(s["min_rate"])), p(_pct(s["max_rate"]))]
+        for s in d["summary"]
+    ]
+    return build_report_pdf(
+        request, filename=f"InterestRates-{_today()}.pdf", title="Interest Rate Report",
+        subtitle=f"Disbursed loans {d['date_from'] or 'Start'} to {d['date_to'] or 'End'} | Rates are monthly; "
+                 f"portfolio rate weighted by principal | Generated: {_stamp()}",
+        landscape=True,
+        sections=[
+            {
+                "heading": "Loans",
+                "head_row": ["Loan #", "Client", "Product", "Method", "Monthly Rate", "Annual Rate",
+                             "Term", "Principal", "Total Interest"],
+                "col_widths": [24*mm, 48*mm, 36*mm, 34*mm, 22*mm, 22*mm, 18*mm, 33*mm, 33*mm],
+                "body_rows": body_rows, "totals_row": totals_row,
+            },
+            {
+                "heading": "By Product",
+                "head_row": ["Product", "Loans", "Principal", "Weighted Monthly", "Lowest", "Highest"],
+                "col_widths": [70*mm, 25*mm, 45*mm, 45*mm, 40*mm, 40*mm],
+                "body_rows": summary_rows,
+            },
+        ],
+    )
+
+
+# ----- Principal balances (as of a date) -----------------------------------
+def _principal_balance_data(request):
+    as_of = _as_of(request)
+    product_id = request.GET.get("product", "")
+    loans = _branch(
+        Loan.objects.filter(status__in=DISBURSED, disbursement_date__lte=as_of)
+        .select_related("client", "product"),
+        request,
+    )
+    if product_id:
+        loans = loans.filter(product_id=product_id)
+    loans = list(loans.order_by("loan_number"))
+
+    repaid = _sum_by_loan(
+        Payment.objects.filter(
+            loan_id__in=[l.pk for l in loans], status="ALLOCATED", payment_date__lte=as_of,
+        ),
+        "principal_paid",
+    )
+    rows = []
+    for l in loans:
+        paid = repaid.get(l.pk, ZERO)
+        rows.append({
+            "loan": l,
+            "principal_repaid": paid,
+            "balance": max(l.principal_amount - paid, ZERO),
+            "written_off": l.status == "WRITTEN_OFF",
+        })
+
+    # Written-off loans stay listed for transparency but are kept out of the
+    # live book totals; the Defaulted Loans report covers them.
+    live = [r for r in rows if not r["written_off"]]
+    return {
+        "rows": rows,
+        "total_principal": sum((r["loan"].principal_amount for r in live), ZERO),
+        "total_repaid": sum((r["principal_repaid"] for r in live), ZERO),
+        "total_balance": sum((r["balance"] for r in live), ZERO),
+        "written_off_count": len(rows) - len(live),
+        "as_of": as_of, "product_id": product_id,
+    }
+
+
+@_require_manager
+def principal_balance_report(request):
+    d = _principal_balance_data(request)
+    d["products"] = LoanProduct.objects.filter(is_active=True)
+    return render(request, "reports/principal_balance.html", d)
+
+
+@_require_manager
+def principal_balance_download(request):
+    d = _principal_balance_data(request)
+    body_rows = [
+        [p(r["loan"].loan_number), p(escape(r["loan"].client.full_name)), p(escape(r["loan"].product.name)),
+         p(r["loan"].disbursement_date.isoformat() if r["loan"].disbursement_date else "—"),
+         p(_ugx(r["loan"].principal_amount)), p(_ugx(r["principal_repaid"])),
+         p(_ugx(r["balance"])), p(r["loan"].get_status_display())]
+        for r in d["rows"]
+    ]
+    totals_row = [
+        p(""), p(""), p("<b>TOTAL (excl. written off)</b>", CELL_BOLD), p(""),
+        p(f"<b>{_ugx(d['total_principal'])}</b>", CELL_BOLD), p(f"<b>{_ugx(d['total_repaid'])}</b>", CELL_BOLD),
+        p(f"<b>{_ugx(d['total_balance'])}</b>", CELL_BOLD), p(""),
+    ]
+    return build_report_pdf(
+        request, filename=f"PrincipalBalances-{d['as_of']}.pdf", title="Principal Balance Report",
+        subtitle=f"As of {d['as_of']} | {d['written_off_count']} written-off loan(s) listed but excluded from totals | "
+                 f"Generated: {_stamp()}",
+        landscape=True,
+        sections=[{
+            "heading": None,
+            "head_row": ["Loan #", "Client", "Product", "Disbursed", "Principal", "Principal Repaid",
+                         "Principal Balance", "Status"],
+            "col_widths": [26*mm, 50*mm, 36*mm, 26*mm, 34*mm, 34*mm, 34*mm, 30*mm],
+            "body_rows": body_rows, "totals_row": totals_row,
+        }],
+    )

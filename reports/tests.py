@@ -105,3 +105,84 @@ class SalesAdjustmentValidationTests(SimpleTestCase):
         )
 
         adjustment.clean_fields(exclude=("reference", "branch", "created_by"))
+
+class InterestPrincipalReportTests(SimpleTestCase):
+    """Interest / principal reports: pure logic and download wiring (no DB)."""
+
+    def setUp(self):
+        self.request = RequestFactory().get("/reports/interest-rates/download/")
+        self.request.session = {}
+        self.request.user = SimpleNamespace(is_authenticated=True, can=lambda _perm: True)
+
+    def _loan(self, number, rate, principal, status="ACTIVE"):
+        return SimpleNamespace(
+            loan_number=number, principal_amount=Decimal(principal),
+            interest_rate_monthly=Decimal(rate), status=status,
+            term_months=12, total_interest=Decimal("1000"),
+            client=SimpleNamespace(full_name="Jane Doe"),
+            product=SimpleNamespace(name="Salary Loan", pk=1),
+            disbursement_date=date(2026, 1, 5),
+            get_status_display=lambda: "Active",
+            get_interest_method_display=lambda: "Reducing balance",
+        )
+
+    def test_weighted_rate_is_weighted_by_principal(self):
+        loans = [self._loan("A", "2.00", "1000000"), self._loan("B", "5.00", "3000000")]
+        # (2*1m + 5*3m) / 4m = 4.25
+        self.assertEqual(views._weighted_rate(loans), Decimal("4.25"))
+
+    def test_weighted_rate_handles_no_principal(self):
+        self.assertEqual(views._weighted_rate([]), Decimal("0"))
+
+    def test_as_of_defaults_to_today_for_missing_or_bad_input(self):
+        today = views._today()
+        self.assertEqual(views._as_of(RequestFactory().get("/x/")), today)
+        bad = RequestFactory().get("/x/", {"as_of": "2026-13-45"})
+        self.assertEqual(views._as_of(bad), today)
+
+    def test_as_of_parses_valid_date(self):
+        req = RequestFactory().get("/x/", {"as_of": "2026-06-30"})
+        self.assertEqual(views._as_of(req), date(2026, 6, 30))
+
+    @patch("reports.views._interest_rate_data")
+    def test_interest_rate_pdf_has_loan_and_product_sections(self, data):
+        loan = self._loan("LN-1", "2.00", "1000000")
+        data.return_value = {
+            "rows": [{"loan": loan, "annual_rate": Decimal("24.00")}],
+            "summary": [{"product": loan.product, "count": 1, "principal": Decimal("1000000"),
+                         "avg_rate": Decimal("2.00"), "min_rate": Decimal("2.00"),
+                         "max_rate": Decimal("2.00")}],
+            "portfolio_rate": Decimal("2.00"), "min_rate": Decimal("2.00"), "max_rate": Decimal("2.00"),
+            "total_principal": Decimal("1000000"), "total_interest": Decimal("1000"),
+            "date_from": "", "date_to": "", "product_id": "",
+        }
+        response = views.interest_rate_download(self.request)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.content.startswith(b"%PDF"))
+
+    @patch("reports.views._principal_balance_data")
+    def test_principal_balance_excel_export(self, data):
+        live = self._loan("LN-1", "2.00", "1000000")
+        written = self._loan("LN-2", "5.00", "3000000", status="WRITTEN_OFF")
+        data.return_value = {
+            "rows": [
+                {"loan": live, "principal_repaid": Decimal("250000"),
+                 "balance": Decimal("750000"), "written_off": False},
+                {"loan": written, "principal_repaid": Decimal("0"),
+                 "balance": Decimal("3000000"), "written_off": True},
+            ],
+            "total_principal": Decimal("1000000"), "total_repaid": Decimal("250000"),
+            "total_balance": Decimal("750000"), "written_off_count": 1,
+            "as_of": date(2026, 6, 30), "product_id": "",
+        }
+        req = RequestFactory().get("/reports/principal-balances/download/", {"format": "excel"})
+        req.session = {}
+        req.user = self.request.user
+        response = views.principal_balance_download(req)
+        workbook = load_workbook(BytesIO(response.content), data_only=True)
+        values = [cell.value for row in workbook.active.iter_rows() for cell in row]
+
+        self.assertEqual(response.status_code, 200)
+        # The written-off loan is listed but must not be in the live totals row.
+        self.assertIn("LN-2", values)
+        self.assertIn("TOTAL (excl. written off)", values)

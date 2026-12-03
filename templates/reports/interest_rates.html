@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% load humanize aba_filters %}
+{% block title %}Interest Rates{% endblock %}
+{% block page_title %}Interest Rates{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'reports:interest_rates_download' %}?{{ request.GET.urlencode }}" class="btn btn-secondary btn-sm print-hide">⬇ Download PDF</a>
+  <a href="{% url 'reports:interest_rates_download' %}?{{ request.GET.urlencode }}&amp;format=excel" class="btn btn-secondary btn-sm print-hide">⬇ Excel</a>
+  <button onclick="window.print()" class="btn btn-secondary btn-sm print-hide">🖨 Print</button>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header" style="flex-wrap:wrap;gap:12px;">
+    <div style="flex:1;min-width:160px;">
+      <div class="card-title">Interest Rates</div>
+      <div class="text-sm text-muted">Rates on loans disbursed {{ date_from|default:"from the start" }} — {{ date_to|default:"to date" }}. Rates are monthly.</div>
+    </div>
+    <form method="get" class="filter-bar-single-row print-hide" style="gap:8px;flex-wrap:wrap;">
+      <div class="filter-field"><input type="date" name="date_from" value="{{ date_from }}"></div>
+      <div class="filter-field"><input type="date" name="date_to" value="{{ date_to }}"></div>
+      <div class="filter-field">
+        <select name="product">
+          <option value="">All products</option>
+          {% for pr in products %}<option value="{{ pr.pk }}" {% if product_id == pr.pk|stringformat:"s" %}selected{% endif %}>{{ pr.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+      <a href="{% url 'reports:interest_rates' %}" class="btn btn-secondary btn-sm">Reset</a>
+    </form>
+  </div>
+
+  <div class="card-body" style="padding:0;">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;padding:16px 20px;">
+      <div class="metric-card blue"><div class="metric-label">Portfolio Rate (monthly)</div><div class="metric-value">{{ portfolio_rate|floatformat:2 }}%</div></div>
+      <div class="metric-card teal"><div class="metric-label">Annualised</div><div class="metric-value teal">{{ portfolio_annual|floatformat:2 }}%</div></div>
+      <div class="metric-card green"><div class="metric-label">Lowest Rate</div><div class="metric-value green">{{ min_rate|floatformat:2 }}%</div></div>
+      <div class="metric-card red"><div class="metric-label">Highest Rate</div><div class="metric-value red">{{ max_rate|floatformat:2 }}%</div></div>
+      <div class="metric-card amber"><div class="metric-label">Principal ({% currency_symbol %})</div><div class="metric-value amber">{{ total_principal|floatformat:0|intcomma }}</div></div>
+    </div>
+
+    {% if summary %}
+    <div style="padding:0 20px 8px;"><div class="text-sm text-muted" style="font-weight:600;">By product</div></div>
+    <div class="table-wrap">
+      <table class="aba-table">
+        <thead><tr>
+          <th>Product</th><th>Loans</th><th>Principal ({% currency_symbol %})</th><th>Weighted Monthly</th><th>Lowest</th><th>Highest</th>
+        </tr></thead>
+        <tbody>
+          {% for s in summary %}
+          <tr>
+            <td>{{ s.product.name }}</td>
+            <td class="mono text-sm">{{ s.count }}</td>
+            <td class="mono text-sm">{{ s.principal|floatformat:0|intcomma }}</td>
+            <td class="mono" style="font-weight:600;">{{ s.avg_rate|floatformat:2 }}%</td>
+            <td class="mono text-sm">{{ s.min_rate|floatformat:2 }}%</td>
+            <td class="mono text-sm">{{ s.max_rate|floatformat:2 }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <div style="padding:16px 20px 8px;"><div class="text-sm text-muted" style="font-weight:600;">By loan</div></div>
+    <div class="table-wrap">
+      <table class="aba-table">
+        <thead><tr>
+          <th>Loan #</th><th>Client</th><th>Product</th><th>Method</th><th>Monthly Rate</th><th>Annual Rate</th>
+          <th>Term</th><th>Principal ({% currency_symbol %})</th><th>Total Interest</th>
+        </tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="mono"><a href="{% url 'loans:detail' r.loan.pk %}">{{ r.loan.loan_number }}</a></td>
+            <td>{{ r.loan.client.full_name }}</td>
+            <td class="text-sm">{{ r.loan.product.name }}</td>
+            <td><span class="badge badge-muted">{{ r.loan.get_interest_method_display }}</span></td>
+            <td class="mono" style="font-weight:600;">{{ r.loan.interest_rate_monthly|floatformat:2 }}%</td>
+            <td class="mono text-sm">{{ r.annual_rate|floatformat:2 }}%</td>
+            <td class="mono text-sm">{{ r.loan.term_months }} mo</td>
+            <td class="mono text-sm">{{ r.loan.principal_amount|floatformat:0|intcomma }}</td>
+            <td class="mono text-sm">{{ r.loan.total_interest|floatformat:0|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="9" style="text-align:center;padding:32px;color:var(--text-muted);">No disbursed loans match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

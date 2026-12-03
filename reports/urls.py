@@ -49,4 +49,16 @@ urlpatterns = [
 
     path("client-statement/", views.client_statement,      name="client_statement"),
     path("client-statement/download/", views.client_statement_download, name="client_statement_download"),
+
+    path("expected-interest/", views.expected_interest_report, name="expected_interest"),
+    path("expected-interest/download/", views.expected_interest_download, name="expected_interest_download"),
+
+    path("interest-paid/", views.interest_paid_report, name="interest_paid"),
+    path("interest-paid/download/", views.interest_paid_download, name="interest_paid_download"),
+
+    path("interest-rates/", views.interest_rate_report, name="interest_rates"),
+    path("interest-rates/download/", views.interest_rate_download, name="interest_rates_download"),
+
+    path("principal-balances/", views.principal_balance_report, name="principal_balance"),
+    path("principal-balances/download/", views.principal_balance_download, name="principal_balance_download"),
 ]

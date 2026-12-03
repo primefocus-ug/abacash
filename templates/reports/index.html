@@ -127,6 +127,27 @@
     <div class="r-open" style="color:var(--warning);"><i class="fas fa-arrow-right"></i> Open</div>
   </a>
 
+  <a href="{% url 'reports:principal_balance' %}" class="report-card" style="border-color:rgba(37,99,235,.2);">
+    <div class="r-icon"><i class="fas fa-scale-balanced" style="color: rgb(37,99,235);"></i></div>
+    <div class="r-title">Principal Balances</div>
+    <div class="r-desc">Principal still owed on each loan as of a chosen date, with principal repaid. Excludes interest and fees.</div>
+    <div class="r-open" style="color:var(--accent);"><i class="fas fa-arrow-right"></i> Open</div>
+  </a>
+
+  <a href="{% url 'reports:interest_rates' %}" class="report-card" style="border-color:rgba(139,92,246,.2);">
+    <div class="r-icon"><i class="fas fa-percent" style="color: rgb(139,92,246);"></i></div>
+    <div class="r-title">Interest Rates</div>
+    <div class="r-desc">Monthly and annual rate on each loan, with principal-weighted portfolio and per-product averages.</div>
+    <div class="r-open" style="color:var(--purple);"><i class="fas fa-arrow-right"></i> Open</div>
+  </a>
+
+  <a href="{% url 'reports:expected_interest' %}" class="report-card" style="border-color:rgba(245,158,11,.2);">
+    <div class="r-icon"><i class="fas fa-calendar-check" style="color: rgb(245,158,11);"></i></div>
+    <div class="r-title">Expected Interest</div>
+    <div class="r-desc">Interest scheduled to fall due in a period, by loan, with paid and open installments.</div>
+    <div class="r-open" style="color:var(--warning);"><i class="fas fa-arrow-right"></i> Open</div>
+  </a>
+
   <a href="{% url 'reports:overdue' %}" class="report-card" style="border-color:rgba(239,68,68,.15);">
     <div class="r-icon"><i class="fas fa-bell" style="color: #ef4444;"></i></div>
     <div class="r-title">Overdue Installments</div>
@@ -158,6 +179,13 @@
     <div class="r-title">Cash In / Cash Out</div>
     <div class="r-desc">Combined ledger of disbursements and repayments for cash flow analysis.</div>
     <div class="r-open" style="color:var(--purple);"><i class="fas fa-arrow-right"></i> Open</div>
+  </a>
+
+  <a href="{% url 'reports:interest_paid' %}" class="report-card" style="border-color:rgba(16,185,129,.2);">
+    <div class="r-icon"><i class="fas fa-percent" style="color: rgb(16,185,129);"></i></div>
+    <div class="r-title">Interest Paid</div>
+    <div class="r-desc">Interest actually received in a period, by loan, with the number of payments.</div>
+    <div class="r-open" style="color:var(--success);"><i class="fas fa-arrow-right"></i> Open</div>
   </a>
 
   <a href="{% url 'reports:fund_movement' %}" class="report-card" style="border-color:rgba(20,130,120,.24);">
