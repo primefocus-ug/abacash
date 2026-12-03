@@ -186,3 +186,43 @@ class InterestPrincipalReportTests(SimpleTestCase):
         # The written-off loan is listed but must not be in the live totals row.
         self.assertIn("LN-2", values)
         self.assertIn("TOTAL (excl. written off)", values)
+
+
+class InterestPrincipalSummaryTests(SimpleTestCase):
+    """Combined summary: date handling and multi-sheet export (no DB)."""
+
+    def test_combined_request_sets_as_of_to_period_end(self):
+        req = RequestFactory().get("/x/", {"date_from": "2026-06-01", "date_to": "2026-06-30"})
+        req.session = {}
+        req.user = SimpleNamespace(is_authenticated=True)
+        combined = views._combined_request(req)
+        self.assertEqual(combined.GET["date_from"], "2026-06-01")
+        self.assertEqual(combined.GET["date_to"], "2026-06-30")
+        self.assertEqual(combined.GET["as_of"], "2026-06-30")
+        # Original request is untouched.
+        self.assertNotIn("as_of", req.GET)
+
+    @patch("reports.views._principal_balance_data")
+    @patch("reports.views._interest_rate_data")
+    @patch("reports.views._interest_paid_data")
+    @patch("reports.views._expected_interest_data")
+    def test_summary_excel_has_one_sheet_per_section(self, expected, paid, rates, principal):
+        expected.return_value = {"rows": [], "total_expected": Decimal("0"), "total_installments": 0,
+                                 "date_from": "2026-06-01", "date_to": "2026-06-30", "product_id": ""}
+        paid.return_value = {"rows": [], "total_interest": Decimal("0"), "payment_count": 0,
+                             "date_from": "2026-06-01", "date_to": "2026-06-30", "product_id": ""}
+        rates.return_value = {"rows": [], "summary": [], "portfolio_rate": Decimal("0"),
+                              "portfolio_annual": Decimal("0"), "min_rate": Decimal("0"), "max_rate": Decimal("0"),
+                              "total_principal": Decimal("0"), "total_interest": Decimal("0"),
+                              "date_from": "2026-06-01", "date_to": "2026-06-30", "product_id": ""}
+        principal.return_value = {"rows": [], "total_principal": Decimal("0"), "total_repaid": Decimal("0"),
+                                  "total_balance": Decimal("0"), "written_off_count": 0,
+                                  "as_of": date(2026, 6, 30), "product_id": ""}
+        req = RequestFactory().get("/x/", {"format": "excel"})
+        req.session = {}
+        req.user = SimpleNamespace(is_authenticated=True, can=lambda _perm: True)
+        response = views.interest_principal_summary_download(req)
+        self.assertEqual(response.status_code, 200)
+        names = load_workbook(BytesIO(response.content)).sheetnames
+        self.assertEqual(names, ["Expected Interest", "Interest Paid", "Interest Rates - Loans",
+                                 "Interest Rates - Products", "Principal Balances"])

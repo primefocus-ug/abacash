@@ -61,4 +61,7 @@ urlpatterns = [
 
     path("principal-balances/", views.principal_balance_report, name="principal_balance"),
     path("principal-balances/download/", views.principal_balance_download, name="principal_balance_download"),
+
+    path("interest-principal-summary/", views.interest_principal_summary_report, name="interest_principal_summary"),
+    path("interest-principal-summary/download/", views.interest_principal_summary_download, name="interest_principal_summary_download"),
 ]
