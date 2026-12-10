@@ -536,7 +536,7 @@
     </div>
     <p id="none" class="hint" hidden>No settings match your search.</p>
 
-    <form method="post" enctype="multipart/form-data" id="cs-form" novalidate>
+    <form method="post" enctype="multipart/form-data" id="cs-form" novalidate autocomplete="off">
       {% csrf_token %}
 
       <!-- Company profile -->
