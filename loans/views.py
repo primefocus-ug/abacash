@@ -44,6 +44,7 @@ from .models import (
     LoanRestructure,
     cash_disbursed_amount_expression,
 )
+from .penalties import accrue_overdue_penalties, resolve_penalty_rate
 from .utils import (
     build_loan_schedule_context,
     calculate_eligibility,
@@ -573,11 +574,11 @@ def loan_apply_step2(request, client_id):
             loan.principal_amount = principal
             loan.interest_rate_monthly = product.interest_rate_monthly
             loan.interest_method = interest_method
-            loan.penalty_rate_monthly = product.penalty_rate_monthly
             loan.penalty_frequency = penalty_frequency
             loan.penalty_enabled = penalty_enabled
-            if not penalty_enabled:
-                loan.penalty_rate_monthly = Decimal("0")
+            loan.penalty_rate_monthly = resolve_penalty_rate(
+                product, CompanySettings.get(), penalty_enabled
+            )
             loan.processing_fee_enabled = processing_fee_enabled
             loan.processing_fee_manually_set = not processing_fee_enabled
             loan.term_months = term_months
@@ -1287,8 +1288,8 @@ def loan_edit(request, pk):
                 loan.interest_method = interest_method
                 loan.penalty_enabled = penalty_enabled
                 loan.penalty_frequency = penalty_frequency
-                loan.penalty_rate_monthly = (
-                    product.penalty_rate_monthly if penalty_enabled else Decimal("0")
+                loan.penalty_rate_monthly = resolve_penalty_rate(
+                    product, CompanySettings.get(), penalty_enabled
                 )
                 loan.processing_fee_enabled = processing_fee_enabled
                 loan.processing_fee_manually_set = not processing_fee_enabled
@@ -1438,6 +1439,10 @@ def loan_detail(request, pk):
     if not can_access_branch_object(request.user, loan):
         messages.error(request, "That loan belongs to a different branch.")
         return redirect("loans:list")
+    # Penalties accrue for overdue installments even when no payment is made,
+    # so bring them up to date whenever the loan is opened.
+    if accrue_overdue_penalties(loan, CompanySettings.get()):
+        loan.refresh_from_db(fields=["outstanding_balance"])
     schedule  = loan.schedule.order_by("period_number")
     payments  = loan.payments.order_by("-payment_date")
     renewals  = loan.renewal_records.select_related("new_loan").order_by("-renewal_date")
@@ -1560,7 +1565,6 @@ def loan_detail(request, pk):
     # Loans not yet past that point don't show the write-off action at all;
     # it's meant to catch loans automation hasn't (or can't) clean up, not to
     # be a general-purpose write-off button.
-    from accounts.models import CompanySettings
     company_settings = CompanySettings.get()
     write_off_threshold_days = getattr(company_settings, "auto_write_off_days", 180)
     can_write_off = (
@@ -1728,10 +1732,8 @@ def loan_reschedule(request, pk):
             )
             loan.penalty_enabled = selected_penalty_enabled
             loan.penalty_frequency = company_settings.penalty_frequency
-            loan.penalty_rate_monthly = (
-                getattr(selected_product, "penalty_rate_monthly", Decimal("0"))
-                if selected_penalty_enabled
-                else Decimal("0")
+            loan.penalty_rate_monthly = resolve_penalty_rate(
+                selected_product, company_settings, selected_penalty_enabled
             )
             loan.principal_amount = reschedule_principal
             loan.disbursement_date = chosen_disbursement
@@ -2182,8 +2184,8 @@ def loan_renew(request, pk):
                     interest_method=interest_method,
                     penalty_enabled=penalty_enabled,
                     penalty_frequency=penalty_frequency,
-                    penalty_rate_monthly=(
-                        product.penalty_rate_monthly if penalty_enabled else Decimal("0")
+                    penalty_rate_monthly=resolve_penalty_rate(
+                        product, CompanySettings.get(), penalty_enabled
                     ),
                     processing_fee_enabled=processing_fee_enabled,
                     processing_fee_manually_set=not processing_fee_enabled,

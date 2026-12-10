@@ -300,3 +300,65 @@ LINE 1: ...ession_data", "django_session"."expire_date" FROM "django_se...
 2026-12-03 15:15:49 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
 2026-12-03 15:15:54 [INFO] django.server: "GET /reports/expected-interest/ HTTP/1.1" 200 198764
 2026-12-03 15:15:56 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:17:12 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-10 14:18:09 [WARNING] django.server: "GET /static/js/service-worker.js HTTP/1.1" 404 1819
+2026-12-10 14:18:16 [INFO] django.server: "GET / HTTP/1.1" 302 0
+2026-12-10 14:18:17 [INFO] django.server: "GET /accounts/dashboard/ HTTP/1.1" 200 272870
+2026-12-10 14:18:17 [INFO] django.server: "GET /static/css/loan-calculator.css?v=4 HTTP/1.1" 304 0
+2026-12-10 14:18:17 [INFO] django.server: "GET /static/js/aba.js?v=theme-dock-3 HTTP/1.1" 304 0
+2026-12-10 14:18:17 [INFO] django.server: "GET /static/js/loan-calculator.js?v=4 HTTP/1.1" 304 0
+2026-12-10 14:18:17 [INFO] django.server: "GET /manifest.webmanifest HTTP/1.1" 200 800
+2026-12-10 14:18:17 [INFO] django.server: "GET /icons/192.png HTTP/1.1" 304 0
+2026-12-10 14:18:17 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:18:17 [WARNING] django.request: Not Found: /favicon.ico
+2026-12-10 14:18:17 [WARNING] django.server: "GET /favicon.ico HTTP/1.1" 404 3755
+2026-12-10 14:18:17 [INFO] django.server: "GET / HTTP/1.1" 302 0
+2026-12-10 14:18:17 [INFO] django.server: "GET /offline/ HTTP/1.1" 200 196622
+2026-12-10 14:18:18 [INFO] django.server: "GET /accounts/dashboard/ HTTP/1.1" 200 272870
+2026-12-10 14:18:24 [INFO] django.server: "GET /accounts/admin-panel/settings/ HTTP/1.1" 200 257231
+2026-12-10 14:18:26 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:18:48 [INFO] django.server: "POST /accounts/admin-panel/settings/ HTTP/1.1" 302 0
+2026-12-10 14:18:48 [INFO] django.server: "GET /accounts/admin-panel/settings/ HTTP/1.1" 200 257746
+2026-12-10 14:18:50 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:19:34 [INFO] django.server: "POST /accounts/admin-panel/settings/ HTTP/1.1" 302 0
+2026-12-10 14:19:34 [INFO] django.server: "GET /accounts/admin-panel/settings/ HTTP/1.1" 200 257746
+2026-12-10 14:19:36 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:19:38 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217268
+2026-12-10 14:19:40 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:19:46 [INFO] django.server: "GET /loans/badf55f1-64e2-4601-9312-444ea0c06d3d/ HTTP/1.1" 200 223260
+2026-12-10 14:19:48 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:19:57 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217268
+2026-12-10 14:19:59 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:22:40 [INFO] django.utils.autoreload: /home/prime-focus/Documents/aba/abacash/loans/views.py changed, reloading.
+2026-12-10 14:22:42 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-10 14:22:55 [INFO] django.utils.autoreload: /home/prime-focus/Documents/aba/abacash/payments/views.py changed, reloading.
+2026-12-10 14:22:57 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-10 14:23:16 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217268
+2026-12-10 14:23:19 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:23:21 [ERROR] django.request: Internal Server Error: /loans/badf55f1-64e2-4601-9312-444ea0c06d3d/
+Traceback (most recent call last):
+  File "/home/prime-focus/Documents/aba/abacash/venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/prime-focus/Documents/aba/abacash/venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/prime-focus/Documents/aba/abacash/venv/lib/python3.12/site-packages/django/contrib/auth/decorators.py", line 23, in _wrapper_view
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/prime-focus/Documents/aba/abacash/loans/views.py", line 1444, in loan_detail
+    if accrue_overdue_penalties(loan, CompanySettings.get()):
+                                      ^^^^^^^^^^^^^^^
+UnboundLocalError: cannot access local variable 'CompanySettings' where it is not associated with a value
+2026-12-10 14:23:21 [ERROR] django.server: "GET /loans/badf55f1-64e2-4601-9312-444ea0c06d3d/ HTTP/1.1" 500 86503
+2026-12-10 14:23:23 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:24:17 [INFO] django.utils.autoreload: /home/prime-focus/Documents/aba/abacash/loans/views.py changed, reloading.
+2026-12-10 14:24:20 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-10 14:24:25 [INFO] django.server: "GET /loans/badf55f1-64e2-4601-9312-444ea0c06d3d/ HTTP/1.1" 200 223260
+2026-12-10 14:24:27 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:24:31 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217268
+2026-12-10 14:24:33 [INFO] django.server: "GET /loans/a6df0f2b-fb9b-4db3-a73e-d9156958af77/ HTTP/1.1" 200 230392
+2026-12-10 14:24:33 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:24:36 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-10 14:24:39 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217268
+2026-12-10 14:24:41 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365

@@ -1707,7 +1707,10 @@ def company_settings(request):
                 settings_obj.company_logo = request.FILES["company_logo"]
             with transaction.atomic():
                 settings_obj.save()
-                if previous_penalties_enabled != settings_obj.penalties_enabled:
+                # Only skip accrued periods when penalties are being turned OFF, so
+                # re-enabling later doesn't back-charge them. Turning ON must not
+                # forgive currently overdue periods.
+                if previous_penalties_enabled and not settings_obj.penalties_enabled:
                     _skip_penalty_periods_through_today(settings_obj)
             log_action(request.user, AuditLog.Action.UPDATE, settings_obj, request=request,
                        changes={"company_name": settings_obj.company_name},

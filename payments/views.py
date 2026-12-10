@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from loans.models import Loan, LoanSchedule
-from loans.utils import calculate_penalty, penalty_periods_elapsed
+from loans.penalties import assess_schedule_penalty
 from accounts.models import AuditLog, Branch, CompanySettings
 from accounts.audit import log_action
 from accounts.branch_scope import scope_to_branch, can_access_branch_object, scope_to_branch_request
@@ -33,37 +33,7 @@ from .models import Payment, Receipt, TRANSFER_REF_PREFIX
 logger = logging.getLogger("payments")
 
 
-def _assess_schedule_penalty(entry, loan, payment_date, company_settings):
-    days_overdue = max(
-        (payment_date - entry.due_date).days - company_settings.grace_period_days,
-        0,
-    )
-    periods_overdue = penalty_periods_elapsed(days_overdue, loan.penalty_frequency)
-    if periods_overdue <= entry.penalty_periods_processed:
-        return Decimal("0")
-
-    previous_periods = entry.penalty_periods_processed
-    entry.penalty_periods_processed = periods_overdue
-    if not company_settings.penalties_enabled or not loan.penalty_enabled:
-        return Decimal("0")
-
-    amount_paid_toward_installment = max(
-        entry.amount_paid - entry.penalty_paid,
-        Decimal("0"),
-    )
-    overdue_balance = max(
-        entry.total_payment - amount_paid_toward_installment,
-        Decimal("0"),
-    )
-    newly_accrued = calculate_penalty(
-        overdue_balance,
-        loan.penalty_rate_monthly,
-        days_overdue,
-        loan.penalty_frequency,
-        periods_already_assessed=previous_periods,
-    )
-    entry.penalty_due += newly_accrued
-    return newly_accrued
+_assess_schedule_penalty = assess_schedule_penalty
 
 
 def _receipt_document_basename(company_name, client_name, tenant_slug):
