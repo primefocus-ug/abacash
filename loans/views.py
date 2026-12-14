@@ -21,7 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from accounts.models import AuditLog, BankAccount, Branch, CompanySettings
+from accounts.models import AuditLog, BankAccount, Branch, CompanySettings, PenaltyRule
 from accounts.terms import sanitize_loan_terms
 from accounts.branch_scope import (
     SESSION_KEY,
@@ -1573,7 +1573,15 @@ def loan_detail(request, pk):
         and loan.days_overdue >= write_off_threshold_days
     )
 
+    company_settings_obj = CompanySettings.get()
+    penalty_rule_ids = set(loan.penalty_rules.values_list("pk", flat=True))
+    company_default_rules = list(company_settings_obj.default_penalty_rules.filter(is_active=True))
+
     return render(request, "loans/loan_detail.html", {
+        "penalty_rules": PenaltyRule.objects.filter(is_active=True).order_by("sort_order", "name"),
+        "loan_penalty_rule_ids": penalty_rule_ids,
+        "company_default_rules": company_default_rules,
+        "can_set_penalty_rules": _user_has_permission(request.user, "can_manage_company_settings"),
         "has_payments": loan.payments.exists(),
         "loan":     loan,
         "schedule": schedule,
@@ -3365,3 +3373,35 @@ def guarantor_quick_create(request):
         return JsonResponse({"error": f"Could not save guarantor: {exc}"}, status=400)
 
     return JsonResponse({"id": guarantor.pk, "text": f"{guarantor.full_name} — {guarantor.phone_primary}", "existing": False})
+
+
+@require_POST
+@login_required
+def loan_penalty_rules(request, pk):
+    """
+    Choose which penalty rules apply to this loan. Leaving every box unticked
+    means the loan uses the company default rules instead.
+    """
+    loan = get_object_or_404(Loan, pk=pk)
+    if not can_access_branch_object(request.user, loan):
+        messages.error(request, "That loan belongs to a different branch.")
+        return redirect("loans:list")
+    if not _user_has_permission(request.user, "can_manage_company_settings"):
+        messages.error(request, "You do not have permission to change penalty rules.")
+        return redirect("loans:detail", pk=loan.pk)
+
+    ids = [value for value in request.POST.getlist("penalty_rules") if value.isdigit()]
+    rules = list(PenaltyRule.objects.filter(pk__in=ids))
+    recurring = [r for r in rules if r.is_active and r.rule_type == PenaltyRule.RuleType.RECURRING]
+    if len(recurring) > 1:
+        messages.error(request, "Select at most one recurring penalty rule.")
+        return redirect("loans:detail", pk=loan.pk)
+
+    loan.penalty_rules.set(rules)
+    log_action(
+        request.user, AuditLog.Action.UPDATE, loan, request=request,
+        changes={"penalty_rules": [r.name for r in rules]},
+        remarks="Loan penalty rules updated" if rules else "Loan penalty rules cleared (company default applies)",
+    )
+    messages.success(request, "Penalty rules saved for this loan.")
+    return redirect("loans:detail", pk=loan.pk)

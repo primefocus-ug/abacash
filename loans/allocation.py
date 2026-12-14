@@ -72,10 +72,13 @@ def outstanding_components(entry):
     return OutstandingComponents(penalty_out, interest_out, principal_out)
 
 
-def allocate_to_entry(entry, amount, pay_date=None):
+def allocate_to_entry(entry, amount, pay_date=None, penalty_first=True):
     """
     Apply up to `amount` to one schedule row, mutating the row's
     penalty_paid, amount_paid, status and paid_date. The caller saves the row.
+
+    Order: penalty, interest, principal when `penalty_first` (tenant setting
+    penalty_paid_first, default True); otherwise interest, principal, penalty.
 
     Returns an AllocationResult; `unused` is the part of `amount` the row
     could not absorb, which the caller carries on to the next row.
@@ -83,10 +86,16 @@ def allocate_to_entry(entry, amount, pay_date=None):
     owed = outstanding_components(entry)
     remaining = _pos(amount)
 
-    penalty = min(remaining, owed.penalty)
-    remaining -= penalty
-    interest = min(remaining, owed.interest)
-    remaining -= interest
+    if penalty_first:
+        penalty = min(remaining, owed.penalty)
+        remaining -= penalty
+        interest = min(remaining, owed.interest)
+        remaining -= interest
+    else:
+        interest = min(remaining, owed.interest)
+        remaining -= interest
+        penalty = min(remaining, owed.penalty)
+        remaining -= penalty
     principal = min(remaining, owed.principal)
     remaining -= principal
 

@@ -391,6 +391,14 @@ class Loan(models.Model):
         default=PenaltyFrequency.MONTHLY,
     )
     penalty_enabled       = models.BooleanField(default=True)
+    # Per-loan selection from the tenant's penalty rule library. Empty means
+    # "use the company default rules"; if neither is set, the legacy
+    # penalty_rate_monthly / penalty_frequency behaviour applies.
+    penalty_rules = models.ManyToManyField(
+        "accounts.PenaltyRule",
+        blank=True,
+        related_name="loans",
+    )
     processing_fee_enabled = models.BooleanField(default=True)
 
     term_months = models.PositiveSmallIntegerField(
@@ -1317,3 +1325,36 @@ class LoanScheduleExtension(models.Model):
         verbose_name = _("Loan Schedule Extension")
         verbose_name_plural = _("Loan Schedule Extensions")
         ordering = ["-extended_at"]
+
+class PenaltyCharge(models.Model):
+    """
+    Ledger of every penalty amount added to an installment. Gives an audit
+    trail of which rule produced which charge, and makes one-time rules
+    idempotent (a one-time fee is charged once per installment).
+    """
+
+    schedule = models.ForeignKey(
+        LoanSchedule,
+        on_delete=models.CASCADE,
+        related_name="penalty_charges",
+    )
+    rule = models.ForeignKey(
+        "accounts.PenaltyRule",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="charges",
+    )
+    rule_type = models.CharField(max_length=20)
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    periods = models.PositiveIntegerField(default=0)
+    charged_on = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("Penalty Charge")
+        verbose_name_plural = _("Penalty Charges")
+        ordering = ["charged_on", "pk"]
+
+    def __str__(self):
+        return f"{self.schedule_id} {self.rule_type} {self.amount} on {self.charged_on}"

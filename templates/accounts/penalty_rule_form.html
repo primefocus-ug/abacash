@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}{% block page_title %}{{ title }}{% endblock %}{% block topbar_actions %}<a href="{% url 'accounts:penalty_rule_list' %}" class="btn btn-secondary btn-sm">Back</a>{% endblock %}
+{% block content %}<div id="quick-form-content">{% include "accounts/includes/quick_form_messages.html" %}<div class="card"><div class="card-body"><form method="post" hx-post="{{ request.get_full_path }}" hx-target="#modal-body" hx-select="#quick-form-content" hx-swap="innerHTML">{% csrf_token %}
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+  <div><label>Name</label><input name="name" required maxlength="120" value="{{ rule.name|default:'' }}"></div>
+  <div><label>Rule type</label>
+    <select name="rule_type" required>
+      {% for value, label in rule_type_choices %}
+      <option value="{{ value }}" {% if rule.rule_type == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div><label>Value (% for percent rules, UGX for flat)</label><input type="number" name="value" required min="0.01" step="0.01" value="{{ rule.value|default_if_none:'' }}"></div>
+  <div><label>Sort order</label><input type="number" name="sort_order" min="0" step="1" value="{{ rule.sort_order|default:0 }}"></div>
+</div>
+<div style="margin-top:14px"><label>Description (shown to staff and on the loan)</label><textarea name="description" rows="3">{{ rule.description|default:'' }}</textarea></div>
+<p class="hint" style="margin-top:10px">One-time: charged once per late installment, on the first day after grace. Recurring: charged each penalty period the installment stays unpaid (only one recurring rule may be active). Cap: limits the total penalty on an installment to this % of its amount.</p>
+<label style="display:flex;gap:10px;margin-top:14px"><input type="checkbox" name="is_active" {% if rule.is_active|default:True %}checked{% endif %}> Active</label>
+<button class="btn btn-primary" style="margin-top:18px">Save Rule</button><a href="{% url 'accounts:penalty_rule_list' %}" class="btn btn-secondary" data-quick-form-cancel>Cancel</a>
+</form></div></div></div>{% endblock %}

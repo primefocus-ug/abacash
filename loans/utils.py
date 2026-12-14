@@ -689,23 +689,26 @@ def calculate_penalty(
     days_overdue: int,
     frequency: str = "MONTHLY",
     periods_already_assessed: int = 0,
+    period_days: int = 30,
 ) -> Decimal:
     """
-    Calculate newly accrued penalty per overdue day or started 30-day period.
+    Calculate newly accrued penalty per overdue day or started period.
+    `period_days` is the length of a MONTHLY period (tenant setting, default 30).
     """
-    periods_overdue = penalty_periods_elapsed(days_overdue, frequency)
+    periods_overdue = penalty_periods_elapsed(days_overdue, frequency, period_days)
     new_periods = max(periods_overdue - periods_already_assessed, 0)
     rate = penalty_rate / Decimal("100")
     return _round(overdue_amount * rate * Decimal(str(new_periods)))
 
 
-def penalty_periods_elapsed(days_overdue: int, frequency: str) -> int:
-    """Count daily periods or started 30-day periods elapsed while overdue."""
+def penalty_periods_elapsed(days_overdue: int, frequency: str, period_days: int = 30) -> int:
+    """Count daily periods or started `period_days`-long periods elapsed while overdue."""
     days_overdue = max(days_overdue, 0)
+    period_days = max(int(period_days or 30), 1)
     if frequency == "DAILY":
         return days_overdue
     elif frequency == "MONTHLY":
-        return (days_overdue + 29) // 30
+        return (days_overdue + period_days - 1) // period_days
     raise ValueError("Penalty frequency must be DAILY or MONTHLY.")
 
 

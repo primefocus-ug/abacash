@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Penalty Rules{% endblock %}{% block page_title %}Penalty Rules{% endblock %}{% block topbar_actions %}<a href="{% url 'accounts:penalty_rule_create' %}" class="btn btn-primary btn-sm" hx-get="{% url 'accounts:penalty_rule_create' %}" hx-target="#modal-body" hx-select="#quick-form-content" hx-swap="innerHTML">+ Add Rule</a>{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header"><span class="card-title">Rule library</span></div>
+  <div class="card-body">
+    <p class="hint">Build the late-payment rules your company uses. Choose which apply by default in <a href="{% url 'accounts:company_settings' %}">Company settings → Lending rules</a>, or pick a different set for an individual loan on its loan page. Selected rules add together. Cap rules limit the total penalty on an installment.</p>
+  </div>
+  <div class="table-wrap"><table class="aba-table">
+    <thead><tr><th>Name</th><th>Type</th><th>Value</th><th>Loans using it</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for rule in rules %}
+      <tr>
+        <td>{{ rule.name }}<div class="text-sm text-muted">{{ rule.description }}</div></td>
+        <td>{{ rule.get_rule_type_display }}</td>
+        <td class="mono">{{ rule.value }}{% if rule.is_percent %}%{% else %} UGX{% endif %}</td>
+        <td>{{ rule.loan_count }}</td>
+        <td>{{ rule.is_active|yesno:"Active,Inactive" }}</td>
+        <td><a class="btn btn-secondary btn-sm" href="{% url 'accounts:penalty_rule_edit' rule.pk %}" hx-get="{% url 'accounts:penalty_rule_edit' rule.pk %}" hx-target="#modal-body" hx-select="#quick-form-content" hx-swap="innerHTML">Edit</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6">No penalty rules yet. Add one to start building your penalty policy.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

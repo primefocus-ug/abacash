@@ -18,6 +18,7 @@ urlpatterns = [
     path("<uuid:pk>/approve/",       views.loan_approve,    name="approve"),
     path("<uuid:pk>/query/",         views.loan_query,      name="query"),
     path("<uuid:pk>/reject/",        views.loan_reject,     name="reject"),
+    path("<uuid:pk>/penalty-rules/", views.loan_penalty_rules, name="penalty_rules"),
     path("<uuid:pk>/write-off/",     views.loan_write_off,  name="write_off"),
     path("<uuid:pk>/reinstate/",     views.loan_reinstate,  name="reinstate"),
     path("recall/<uuid:loan_id>/",   views.loan_recall,     name="recall"),

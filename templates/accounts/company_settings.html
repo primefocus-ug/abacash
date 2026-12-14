@@ -641,13 +641,44 @@
                   <option value="{{ value }}" {% if s.penalty_frequency == value %}selected{% endif %}>{{ label }}</option>
                   {% endfor %}
                 </select>
-                <p class="hint" id="penalty-frequency-hint">Monthly penalties apply for each started 30-day overdue period.</p>
+                <p class="hint" id="penalty-frequency-hint">Monthly penalties apply for each started penalty period (length set below).</p>
               </div>
               <div class="f">
                 <label for="default_penalty_rate">Default penalty rate<b class="req">*</b></label>
                 <div class="affix"><input type="number" name="default_penalty_rate" id="default_penalty_rate" value="{{ s.default_penalty_rate }}" min="0" max="50" step="0.5" required><span id="penalty-rate-unit">% / month</span></div>
                 <p class="hint">Applied to overdue balances once per selected interval.</p>
               </div>
+            </div>
+
+            <hr class="divider">
+            <p class="hint" style="margin:0 0 8px;"><strong>Penalty rules</strong> — tick the rules that apply to every loan by default. Selected rules add together. A loan can use its own selection instead (set on the loan page). Manage the library under <a href="{% url 'accounts:penalty_rule_list' %}">Penalty rules</a>.</p>
+            {% for rule in penalty_rules %}
+            <label class="tg" style="cursor:pointer;margin-top:8px;">
+              <span><strong>{{ rule.name }}</strong>
+                <span class="hint" style="display:block;margin:2px 0 0;">{{ rule.get_rule_type_display }}: {{ rule.value }}{% if rule.is_percent %}%{% else %} UGX{% endif %}{% if rule.description %}. {{ rule.description }}{% endif %}</span></span>
+              <input type="checkbox" name="default_penalty_rules" value="{{ rule.pk }}" {% if rule.pk in selected_default_rule_ids %}checked{% endif %}>
+            </label>
+            {% empty %}
+            <p class="hint">No penalty rules yet. Without a selected rule, the loan's own penalty rate and frequency above are used.</p>
+            {% endfor %}
+
+            <hr class="divider">
+            <div class="grid">
+              <div class="f">
+                <label for="penalty_period_days">Days per penalty period</label>
+                <div class="affix"><input type="number" name="penalty_period_days" id="penalty_period_days" value="{{ s.penalty_period_days }}" min="1" max="365" step="1"><span>days</span></div>
+                <p class="hint">Length of one recurring penalty period. Used by the recurring rule and the monthly frequency above.</p>
+              </div>
+            </div>
+            <div class="tg" style="margin-top:12px;">
+              <div><strong>Forgive penalties while switched off</strong>
+                <p class="hint">On: time spent with penalties off is never charged when they are turned back on. Off: it is charged then.</p></div>
+              <label class="switch"><input type="checkbox" name="penalty_forgive_when_disabled" {% if s.penalty_forgive_when_disabled %}checked{% endif %}><i></i></label>
+            </div>
+            <div class="tg" style="margin-top:12px;">
+              <div><strong>Payments clear penalties first</strong>
+                <p class="hint">On: a payment settles penalties, then interest, then principal. Off: interest, then principal, then penalties.</p></div>
+              <label class="switch"><input type="checkbox" name="penalty_paid_first" {% if s.penalty_paid_first %}checked{% endif %}><i></i></label>
             </div>
           </div></div>
         </div></div></div>
@@ -731,7 +762,7 @@
               <button type="button" class="btn btn-secondary btn-sm" data-open="m-terms">Edit terms</button>
             </div>
             <textarea name="loan_terms_and_conditions" id="loan_terms_and_conditions" hidden>{{ s.loan_terms_and_conditions }}</textarea>
-            
+
           </div>
         </div></div></div>
       </section>
@@ -1035,7 +1066,7 @@
   const PENALTY_UNITS = {
     DAILY: { unit: '% / day', hint: 'Daily penalties apply for each overdue day.' },
     WEEKLY: { unit: '% / week', hint: 'Weekly penalties apply for each started 7-day overdue period.' },
-    MONTHLY: { unit: '% / month', hint: 'Monthly penalties apply for each started 30-day overdue period.' },
+    MONTHLY: { unit: '% / month', hint: 'Monthly penalties apply for each started penalty period (length set below).' },
     QUARTERLY: { unit: '% / quarter', hint: 'Quarterly penalties apply for each started 90-day overdue period.' },
     ANNUALLY: { unit: '% / year', hint: 'Annual penalties apply for each started 365-day overdue period.' },
   };

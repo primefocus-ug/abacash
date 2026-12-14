@@ -28,10 +28,9 @@ from django.conf import settings
 from dateutil.relativedelta import relativedelta
 
 from loans.models import Loan, LoanFee, LoanSchedule, LoanProduct, Guarantor
-from loans.utils import penalty_periods_elapsed
 from payments.models import Payment
 from clients.models import Client
-from .models import CompanySettings, Branch, Expense, CapitalInjection, Investor, InvestorDrawing, FeeType, Holiday, AuditLog, User, TransactionCategory, ExpenseType, BankAccount, BankTransaction
+from .models import CompanySettings, Branch, Expense, CapitalInjection, Investor, InvestorDrawing, FeeType, Holiday, PenaltyRule, AuditLog, User, TransactionCategory, ExpenseType, BankAccount, BankTransaction
 from .branch_scope import (
     scope_to_branch,
     effective_branch_id,
@@ -1578,32 +1577,149 @@ def holiday_edit(request, pk):
 
 
 # ------------------------------------------------------------------ #
+# Penalty Rule Library                                                 #
+# ------------------------------------------------------------------ #
+
+def _penalty_rule_from_post(d, rule):
+    name = d.get("name", "").strip()
+    if not name:
+        raise ValueError("Name is required.")
+    rule_type = d.get("rule_type", "")
+    if rule_type not in PenaltyRule.RuleType.values:
+        raise ValueError("Select a valid rule type.")
+    try:
+        value = Decimal(d.get("value", "").strip())
+    except Exception:
+        raise ValueError("Enter a valid number for the value.")
+    if value <= 0:
+        raise ValueError("Value must be greater than zero.")
+    is_percent = rule_type in (
+        PenaltyRule.RuleType.ONE_TIME_PERCENT,
+        PenaltyRule.RuleType.RECURRING,
+        PenaltyRule.RuleType.CAP_PERCENT,
+    )
+    if is_percent and value > 100:
+        raise ValueError("A percentage cannot be more than 100.")
+
+    is_active = d.get("is_active") == "on"
+    # Only one active recurring rule may exist, because rules add together.
+    if is_active and rule_type == PenaltyRule.RuleType.RECURRING:
+        others = PenaltyRule.objects.filter(
+            is_active=True,
+            rule_type=PenaltyRule.RuleType.RECURRING,
+        ).exclude(pk=rule.pk)
+        if others.exists():
+            raise ValueError("Only one recurring penalty rule can be active at a time.")
+
+    rule.name = name
+    rule.rule_type = rule_type
+    rule.value = value
+    rule.description = d.get("description", "").strip()
+    rule.is_active = is_active
+    rule.sort_order = int(d.get("sort_order") or 0)
+    rule.save()
+    return rule
+
+
+@_permission_required("can_manage_company_settings")
+def penalty_rule_list(request):
+    rules = PenaltyRule.objects.annotate(loan_count=Count("loans", distinct=True)).order_by("sort_order", "name")
+    return render(request, "accounts/penalty_rule_list.html", {
+        "rules": rules,
+        "rule_type_choices": PenaltyRule.RuleType.choices,
+    })
+
+
+@_permission_required("can_manage_company_settings")
+def penalty_rule_create(request):
+    if request.method == "POST":
+        try:
+            rule = _penalty_rule_from_post(request.POST, PenaltyRule())
+            messages.success(request, f"Penalty rule '{rule.name}' created.")
+            response = _quick_form_saved(request)
+            if response:
+                return response
+            return redirect("accounts:penalty_rule_list")
+        except Exception as e:
+            messages.error(request, f"Could not create penalty rule: {e}")
+
+    return render(request, "accounts/penalty_rule_form.html", {
+        "title": "Create Penalty Rule",
+        "action": "create",
+        "rule_type_choices": PenaltyRule.RuleType.choices,
+    })
+
+
+@_permission_required("can_manage_company_settings")
+def penalty_rule_edit(request, pk):
+    rule = get_object_or_404(PenaltyRule, pk=pk)
+    if request.method == "POST":
+        try:
+            _penalty_rule_from_post(request.POST, rule)
+            messages.success(request, f"Penalty rule '{rule.name}' updated.")
+            response = _quick_form_saved(request)
+            if response:
+                return response
+            return redirect("accounts:penalty_rule_list")
+        except Exception as e:
+            messages.error(request, f"Could not update penalty rule: {e}")
+
+    return render(request, "accounts/penalty_rule_form.html", {
+        "title": f"Edit Penalty Rule — {rule.name}",
+        "action": "edit",
+        "rule": rule,
+        "rule_type_choices": PenaltyRule.RuleType.choices,
+    })
+
+
+# ------------------------------------------------------------------ #
 # Company Settings                                                     #
 # ------------------------------------------------------------------ #
 
 def _skip_penalty_periods_through_today(settings_obj):
-    today = timezone.localdate()
-    schedules = LoanSchedule.objects.filter(
-        loan__status__in=(Loan.Status.ACTIVE, Loan.Status.RESTRUCTURED),
-        status__in=(
-            LoanSchedule.Status.PENDING,
-            LoanSchedule.Status.OVERDUE,
-            LoanSchedule.Status.PARTIAL,
-        ),
-    ).select_related("loan")
+    """
+    Called when company penalties are switched OFF. Advances open installments'
+    penalty counters through today without charging, so re-enabling later does
+    not back-charge the time penalties were off. Only applies when the tenant
+    chose penalty_forgive_when_disabled; the daily task applies the same rule.
+    The penalty engine does the work, so period length and one-time rules match.
+    """
+    if not settings_obj.penalty_forgive_when_disabled:
+        return
+    from loans.penalties import accrue_overdue_penalties
 
-    for schedule in schedules.iterator(chunk_size=500):
-        days_overdue = max(
-            (today - schedule.due_date).days - settings_obj.grace_period_days,
-            0,
-        )
-        current_period = penalty_periods_elapsed(
-            days_overdue,
-            schedule.loan.penalty_frequency,
-        )
-        if current_period > schedule.penalty_periods_processed:
-            schedule.penalty_periods_processed = current_period
-            schedule.save(update_fields=["penalty_periods_processed"])
+    today = timezone.localdate()
+    loan_ids = list(
+        LoanSchedule.objects.filter(
+            loan__status__in=(Loan.Status.ACTIVE, Loan.Status.RESTRUCTURED),
+            status__in=(
+                LoanSchedule.Status.PENDING,
+                LoanSchedule.Status.OVERDUE,
+                LoanSchedule.Status.PARTIAL,
+            ),
+        ).values_list("loan_id", flat=True).distinct()
+    )
+    for loan in Loan.objects.filter(pk__in=loan_ids):
+        accrue_overdue_penalties(loan, settings_obj, as_of=today)
+
+
+def _selected_penalty_rules(pks):
+    """Resolve posted rule ids to PenaltyRule rows and enforce the rule combination limits."""
+    clean = [pk for pk in pks if str(pk).isdigit()]
+    rules = list(PenaltyRule.objects.filter(pk__in=clean))
+    check_penalty_rule_combination(rules)
+    return rules
+
+
+def check_penalty_rule_combination(rules):
+    """
+    Rules add together, so two active RECURRING rules would charge the same
+    period twice. Allow at most one. Inactive rules are ignored.
+    """
+    recurring = [r for r in rules if r.is_active and r.rule_type == PenaltyRule.RuleType.RECURRING]
+    if len(recurring) > 1:
+        names = ", ".join(r.name for r in recurring)
+        raise ValueError(f"Select at most one recurring penalty rule (selected: {names}).")
 
 
 @_permission_required("can_manage_company_settings")
@@ -1650,6 +1766,13 @@ def company_settings(request):
             # Loan Business Rules
             settings_obj.manager_approval_limit = _dec("manager_approval_limit", "5000000")
             settings_obj.penalties_enabled      = d.get("penalties_enabled") == "on"
+            penalty_period_days = _int("penalty_period_days", 30)
+            if not 1 <= penalty_period_days <= 365:
+                raise ValueError("Penalty period must be between 1 and 365 days.")
+            settings_obj.penalty_period_days            = penalty_period_days
+            settings_obj.penalty_forgive_when_disabled  = d.get("penalty_forgive_when_disabled") == "on"
+            settings_obj.penalty_paid_first             = d.get("penalty_paid_first") == "on"
+            selected_default_rules = _selected_penalty_rules(d.getlist("default_penalty_rules"))
             penalty_frequency = d.get(
                 "penalty_frequency",
                 CompanySettings.PenaltyFrequency.MONTHLY,
@@ -1707,13 +1830,21 @@ def company_settings(request):
                 settings_obj.company_logo = request.FILES["company_logo"]
             with transaction.atomic():
                 settings_obj.save()
+                settings_obj.default_penalty_rules.set(selected_default_rules)
                 # Only skip accrued periods when penalties are being turned OFF, so
                 # re-enabling later doesn't back-charge them. Turning ON must not
                 # forgive currently overdue periods.
                 if previous_penalties_enabled and not settings_obj.penalties_enabled:
                     _skip_penalty_periods_through_today(settings_obj)
             log_action(request.user, AuditLog.Action.UPDATE, settings_obj, request=request,
-                       changes={"company_name": settings_obj.company_name},
+                       changes={
+                           "company_name": settings_obj.company_name,
+                           "penalties_enabled": settings_obj.penalties_enabled,
+                           "penalty_period_days": settings_obj.penalty_period_days,
+                           "penalty_forgive_when_disabled": settings_obj.penalty_forgive_when_disabled,
+                           "penalty_paid_first": settings_obj.penalty_paid_first,
+                           "default_penalty_rules": [r.name for r in selected_default_rules],
+                       },
                        remarks="Company settings updated")
             messages.success(request, "Company settings saved.")
             return redirect("accounts:company_settings")
@@ -1745,6 +1876,8 @@ def company_settings(request):
         "penalty_frequency_choices": CompanySettings.PenaltyFrequency.choices,
         "disbursement_limit_periods": disbursement_limit_periods,
         "disbursement_limit_scopes": CompanySettings.DisbursementLimitScope.choices,
+        "penalty_rules": PenaltyRule.objects.filter(is_active=True).order_by("sort_order", "name"),
+        "selected_default_rule_ids": set(settings_obj.default_penalty_rules.values_list("pk", flat=True)),
     })
 
 

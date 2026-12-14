@@ -582,6 +582,35 @@
       </div>
 
       <div class="card" style="width:100%;max-width:100%;">
+        <div class="card-header"><span class="card-title">Late-payment penalty rules</span></div>
+        <div class="card-body">
+          {% if loan_penalty_rule_ids %}
+            <p class="text-sm">Using this loan's own selection.</p>
+          {% elif company_default_rules %}
+            <p class="text-sm">Using company default rules: {% for r in company_default_rules %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+          {% else %}
+            <p class="text-sm">No rules selected. Legacy rate applies: {{ loan.penalty_rate_monthly }}% per {{ loan.penalty_frequency|lower }} period.</p>
+          {% endif %}
+          {% if can_set_penalty_rules %}
+          <form method="post" action="{% url 'loans:penalty_rules' loan.pk %}" style="margin-top:12px;">
+            {% csrf_token %}
+            {% for rule in penalty_rules %}
+            <label class="tg" style="cursor:pointer;margin-top:8px;">
+              <span><strong>{{ rule.name }}</strong>
+                <span class="hint" style="display:block;margin:2px 0 0;">{{ rule.get_rule_type_display }}: {{ rule.value }}{% if rule.is_percent %}%{% else %} UGX{% endif %}{% if rule.description %}. {{ rule.description }}{% endif %}</span></span>
+              <input type="checkbox" name="penalty_rules" value="{{ rule.pk }}" {% if rule.pk in loan_penalty_rule_ids %}checked{% endif %}>
+            </label>
+            {% empty %}
+            <p class="hint">No penalty rules in the library yet.</p>
+            {% endfor %}
+            <p class="hint" style="margin-top:10px;">Leave all unticked to use the company default rules. Selected rules add together.</p>
+            <button class="btn btn-primary btn-sm" style="margin-top:10px;">Save penalty rules</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card" style="width:100%;max-width:100%;">
         <div class="card-header"><span class="card-title">Loan Info</span></div>
         <div class="card-body" style="padding:0;overflow-x:auto;">
         <div class="receipt-row" style="padding:10px 20px;flex-wrap:wrap;gap:4px;"><span class="receipt-label text-sm" style="flex-shrink:0;">Status</span><span class="text-sm" style="overflow-wrap:break-word;word-break:break-word;">{{ loan.get_status_display }}</span></div>

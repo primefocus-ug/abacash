@@ -363,6 +363,50 @@ class FeeType(models.Model):
         ordering = ["name"]
 
 
+class PenaltyRule(models.Model):
+    """
+    A late-payment penalty rule in a tenant's library. Tenants choose which
+    rules apply company-wide and which apply to individual loans. All selected
+    rules add together; a cap rule limits the total penalty on an installment.
+    """
+
+    class RuleType(models.TextChoices):
+        ONE_TIME_PERCENT = "ONE_TIME_PERCENT", _("One-time late fee, % of the late installment")
+        ONE_TIME_FLAT = "ONE_TIME_FLAT", _("One-time late fee, flat amount (UGX)")
+        RECURRING = "RECURRING", _("Recurring penalty, % of unpaid balance per period")
+        CAP_PERCENT = "CAP_PERCENT", _("Cap total penalty, % of installment amount")
+
+    name = models.CharField(max_length=120, unique=True)
+    rule_type = models.CharField(max_length=20, choices=RuleType.choices)
+    value = models.DecimalField(
+        max_digits=15, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        help_text=_("A percentage for percent rules, or an amount in UGX for flat rules."),
+    )
+    description = models.TextField(
+        blank=True,
+        help_text=_("Shown to staff and on the loan terms, so describe the rule plainly."),
+    )
+    is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["sort_order", "name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_percent(self):
+        return self.rule_type in (
+            self.RuleType.ONE_TIME_PERCENT,
+            self.RuleType.RECURRING,
+            self.RuleType.CAP_PERCENT,
+        )
+
+
 class Holiday(models.Model):
     """
     Holiday calendar for due date adjustments.
@@ -481,6 +525,32 @@ class CompanySettings(PhoneNumberNormalizationMixin, models.Model):
     default_penalty_rate    = models.DecimalField(
         max_digits=5, decimal_places=2, default=2,
         help_text=_("Default penalty rate on overdue amounts per selected interval (%)."),
+    )
+    # Penalty decisions a tenant must make explicitly (see the penalty rules library).
+    default_penalty_rules = models.ManyToManyField(
+        "accounts.PenaltyRule",
+        blank=True,
+        related_name="company_defaults",
+        help_text=_("Penalty rules applied to every loan unless the loan selects its own."),
+    )
+    penalty_period_days = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MinValueValidator(1), MaxValueValidator(365)],
+        help_text=_("Length in days of one monthly penalty period (overdue days are counted in these)."),
+    )
+    penalty_forgive_when_disabled = models.BooleanField(
+        default=True,
+        help_text=_(
+            "When penalties are switched off, overdue periods that pass while off are never charged. "
+            "Turn off to charge them when penalties are switched back on."
+        ),
+    )
+    penalty_paid_first = models.BooleanField(
+        default=True,
+        help_text=_(
+            "Payments settle penalties first, then interest, then principal. "
+            "Turn off to settle interest and principal before penalties."
+        ),
     )
     income_multiplier       = models.DecimalField(
         max_digits=4, decimal_places=1, default=3,

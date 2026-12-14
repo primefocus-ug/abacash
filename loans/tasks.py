@@ -41,9 +41,9 @@ def accrue_penalties_for_current_tenant(as_of=None):
         accrue_overdue_penalties,
     )
 
+    # Runs even when company penalties are off: the engine then only advances
+    # counters (if penalty_forgive_when_disabled) and never charges.
     company_settings = CompanySettings.get()
-    if not company_settings.penalties_enabled:
-        return {"skipped": "penalties_enabled is off in CompanySettings"}
 
     as_of = as_of or timezone.localdate()
 
@@ -53,7 +53,6 @@ def accrue_penalties_for_current_tenant(as_of=None):
             due_date__lt=as_of,
             loan__status__in=PENALTY_ELIGIBLE_LOAN_STATUSES,
             loan__penalty_enabled=True,
-            loan__penalty_rate_monthly__gt=0,
         )
         .order_by()
         .values_list("loan_id", flat=True)

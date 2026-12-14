@@ -140,6 +140,9 @@ urlpatterns = [
     path("admin-panel/holidays/",           views.holiday_list,         name="holiday_list"),
     path("admin-panel/holidays/new/",       views.holiday_create,       name="holiday_create"),
     path("admin-panel/holidays/<int:pk>/edit/", views.holiday_edit,     name="holiday_edit"),
+    path("admin-panel/penalty-rules/",           views.penalty_rule_list,   name="penalty_rule_list"),
+    path("admin-panel/penalty-rules/new/",       views.penalty_rule_create, name="penalty_rule_create"),
+    path("admin-panel/penalty-rules/<int:pk>/edit/", views.penalty_rule_edit, name="penalty_rule_edit"),
 
     # Company Settings
     path("admin-panel/settings/",           views.company_settings,     name="company_settings"),

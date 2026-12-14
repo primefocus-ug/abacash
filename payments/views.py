@@ -189,10 +189,12 @@ def record_payment(request, loan_pk=None):
                             transfer_penalties_assessed = Decimal("0")
                             for t_entry in target_pending:
                                 old_periods = t_entry.penalty_periods_processed
+                                old_penalty_due = t_entry.penalty_due
                                 transfer_penalties_assessed += _assess_schedule_penalty(
                                     t_entry, target_loan, pay_date, company_settings
                                 )
-                                if t_entry.penalty_periods_processed != old_periods:
+                                if (t_entry.penalty_periods_processed != old_periods
+                                        or t_entry.penalty_due != old_penalty_due):
                                     t_entry.save(update_fields=[
                                         "penalty_due",
                                         "penalty_periods_processed",
@@ -202,7 +204,10 @@ def record_payment(request, loan_pk=None):
                                 if remaining_transfer <= 0:
                                     break
                                 # Penalty, then interest, then principal — only what is still owed.
-                                t_result = allocate_to_entry(t_entry, remaining_transfer, pay_date)
+                                t_result = allocate_to_entry(
+                                    t_entry, remaining_transfer, pay_date,
+                                    penalty_first=company_settings.penalty_paid_first,
+                                )
                                 remaining_transfer -= t_result.applied
                                 t_penalty_paid     += t_result.penalty
                                 t_interest_paid    += t_result.interest
@@ -319,10 +324,12 @@ def record_payment(request, loan_pk=None):
                 penalties_assessed = Decimal("0")
                 for entry in pending_entries:
                     old_periods = entry.penalty_periods_processed
+                    old_penalty_due = entry.penalty_due
                     penalties_assessed += _assess_schedule_penalty(
                         entry, selected_loan, pay_date, company_settings
                     )
-                    if entry.penalty_periods_processed != old_periods:
+                    if (entry.penalty_periods_processed != old_periods
+                            or entry.penalty_due != old_penalty_due):
                         entry.save(update_fields=[
                             "penalty_due",
                             "penalty_periods_processed",
@@ -333,7 +340,10 @@ def record_payment(request, loan_pk=None):
                     if remaining <= 0:
                         break
                     # Penalty, then interest, then principal — only what is still owed.
-                    result = allocate_to_entry(entry, remaining, pay_date)
+                    result = allocate_to_entry(
+                        entry, remaining, pay_date,
+                        penalty_first=company_settings.penalty_paid_first,
+                    )
                     remaining      -= result.applied
                     penalty_paid   += result.penalty
                     interest_paid  += result.interest
