@@ -333,6 +333,17 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 
+# Periodic tasks (times are in CELERY_TIMEZONE, Africa/Kampala).
+# Penalties run at 06:00 so amounts are current before reminders at 08:00.
+from celery.schedules import crontab  # noqa: E402
+
+CELERY_BEAT_SCHEDULE = {
+    "accrue-overdue-penalties-daily": {
+        "task": "loans.accrue_overdue_penalties",
+        "schedule": crontab(hour=6, minute=0),
+    },
+}
+
 # ------------------------------------------------------------------ #
 # Africa's Talking (SMS)                                              #
 # ------------------------------------------------------------------ #

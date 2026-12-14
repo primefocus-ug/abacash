@@ -32,12 +32,27 @@ def resolve_penalty_rate(product, company_settings, penalty_enabled):
     return Decimal(rate)
 
 
+def _loan_can_accrue_penalty(loan):
+    """
+    Loan-level conditions that must hold before any period is marked as
+    processed. A period marked while the rate is 0% or the loan is not
+    eligible could never be charged later, so these checks come first.
+    """
+    return loan.status in PENALTY_ELIGIBLE_LOAN_STATUSES and loan.penalty_rate_monthly > ZERO
+
+
 def assess_schedule_penalty(entry, loan, as_of, company_settings):
     """
     Accrue penalty on one schedule row for overdue days up to `as_of`.
     Mutates entry.penalty_due and entry.penalty_periods_processed; the caller
     saves the entry. Returns the newly accrued amount.
+
+    Used by the payment flow and by accrue_overdue_penalties, so both apply
+    the same rules.
     """
+    if not _loan_can_accrue_penalty(loan):
+        return ZERO
+
     days_overdue = max(
         (as_of - entry.due_date).days - company_settings.grace_period_days,
         0,
@@ -46,6 +61,8 @@ def assess_schedule_penalty(entry, loan, as_of, company_settings):
     if periods_overdue <= entry.penalty_periods_processed:
         return ZERO
 
+    # Penalties switched off (company or loan level) still advance the period
+    # counter without charging, so turning them back on never back-charges.
     previous_periods = entry.penalty_periods_processed
     entry.penalty_periods_processed = periods_overdue
     if not company_settings.penalties_enabled or not loan.penalty_enabled:
@@ -79,11 +96,7 @@ def accrue_overdue_penalties(loan, company_settings, as_of=None):
     """
     if not (company_settings.penalties_enabled and loan.penalty_enabled):
         return ZERO
-    if loan.status not in PENALTY_ELIGIBLE_LOAN_STATUSES:
-        return ZERO
-    # A 0% rate would accrue nothing but still mark periods as processed,
-    # so they could never be charged once the rate is corrected.
-    if loan.penalty_rate_monthly <= ZERO:
+    if not _loan_can_accrue_penalty(loan):
         return ZERO
 
     as_of = as_of or timezone.localdate()

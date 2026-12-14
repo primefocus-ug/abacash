@@ -57,6 +57,7 @@ class ReceiptDocumentNameTests(SimpleTestCase):
 class SchedulePenaltyAssessmentTests(SimpleTestCase):
     def setUp(self):
         self.loan = SimpleNamespace(
+            status="ACTIVE",
             penalty_enabled=True,
             penalty_rate_monthly=Decimal("2"),
             penalty_frequency="DAILY",

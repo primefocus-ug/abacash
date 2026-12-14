@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
+from loans.allocation import allocate_to_entry
 from loans.models import Loan, LoanSchedule
 from loans.penalties import assess_schedule_penalty
 from accounts.models import AuditLog, Branch, CompanySettings
@@ -200,44 +201,12 @@ def record_payment(request, loan_pk=None):
                             for t_entry in target_pending:
                                 if remaining_transfer <= 0:
                                     break
-                                t_amount_due = t_entry.total_payment + t_entry.penalty_due - t_entry.amount_paid
-                                if remaining_transfer >= t_amount_due:
-                                    t_interest_paid += t_entry.interest_due
-                                    t_principal_paid += t_entry.principal_due
-                                    pending_penalty = max(
-                                        t_entry.penalty_due - t_entry.penalty_paid,
-                                        Decimal("0"),
-                                    )
-                                    t_penalty_paid += pending_penalty
-                                    t_entry.penalty_paid += pending_penalty
-                                    remaining_transfer -= t_amount_due
-                                    t_entry.amount_paid = t_entry.total_payment + t_entry.penalty_due
-                                    t_entry.status = LoanSchedule.Status.PAID
-                                    t_entry.paid_date = pay_date
-                                else:
-                                    allocated = remaining_transfer
-                                    pending_penalty = max(
-                                        t_entry.penalty_due - t_entry.penalty_paid,
-                                        Decimal("0"),
-                                    )
-                                    if remaining_transfer >= pending_penalty:
-                                        t_penalty_paid += pending_penalty
-                                        t_entry.penalty_paid += pending_penalty
-                                        remaining_transfer -= pending_penalty
-                                    else:
-                                        t_penalty_paid += remaining_transfer
-                                        t_entry.penalty_paid += remaining_transfer
-                                        remaining_transfer = Decimal('0')
-                                    if remaining_transfer >= t_entry.interest_due:
-                                        t_interest_paid += t_entry.interest_due
-                                        remaining_transfer -= t_entry.interest_due
-                                    else:
-                                        t_interest_paid += remaining_transfer
-                                        remaining_transfer = Decimal('0')
-                                    t_principal_paid += remaining_transfer
-                                    remaining_transfer = Decimal('0')
-                                    t_entry.amount_paid += allocated
-                                    t_entry.status = LoanSchedule.Status.PARTIAL
+                                # Penalty, then interest, then principal — only what is still owed.
+                                t_result = allocate_to_entry(t_entry, remaining_transfer, pay_date)
+                                remaining_transfer -= t_result.applied
+                                t_penalty_paid     += t_result.penalty
+                                t_interest_paid    += t_result.interest
+                                t_principal_paid   += t_result.principal
                                 t_entry.save()
 
                             applied = transfer_amount - remaining_transfer
@@ -363,49 +332,12 @@ def record_payment(request, loan_pk=None):
                 for entry in pending_entries:
                     if remaining <= 0:
                         break
-
-                    amount_due = entry.total_payment + entry.penalty_due - entry.amount_paid
-
-                    if remaining >= amount_due:
-                        # Full payment of this entry
-                        interest_paid  += entry.interest_due
-                        principal_paid += entry.principal_due
-                        pending_penalty = max(
-                            entry.penalty_due - entry.penalty_paid,
-                            Decimal("0"),
-                        )
-                        penalty_paid   += pending_penalty
-                        entry.penalty_paid += pending_penalty
-                        remaining      -= amount_due
-                        entry.amount_paid = entry.total_payment + entry.penalty_due
-                        entry.status   = LoanSchedule.Status.PAID
-                        entry.paid_date = pay_date
-                    else:
-                        # Partial payment — allocate: penalty first, then interest, then principal
-                        allocated = remaining
-                        pending_penalty = max(
-                            entry.penalty_due - entry.penalty_paid,
-                            Decimal("0"),
-                        )
-                        if remaining >= pending_penalty:
-                            penalty_paid += pending_penalty
-                            entry.penalty_paid += pending_penalty
-                            remaining    -= pending_penalty
-                        else:
-                            penalty_paid += remaining
-                            entry.penalty_paid += remaining
-                            remaining     = Decimal("0")
-                        if remaining >= entry.interest_due:
-                            interest_paid += entry.interest_due
-                            remaining     -= entry.interest_due
-                        else:
-                            interest_paid += remaining
-                            remaining      = Decimal("0")
-                        principal_paid += remaining
-                        remaining       = Decimal("0")
-                        entry.amount_paid += allocated
-                        entry.status = LoanSchedule.Status.PARTIAL
-
+                    # Penalty, then interest, then principal — only what is still owed.
+                    result = allocate_to_entry(entry, remaining, pay_date)
+                    remaining      -= result.applied
+                    penalty_paid   += result.penalty
+                    interest_paid  += result.interest
+                    principal_paid += result.principal
                     entry.save()
 
                 # Handle overpayment

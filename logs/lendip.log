@@ -362,3 +362,11 @@ UnboundLocalError: cannot access local variable 'CompanySettings' where it is no
 2026-12-10 14:24:36 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
 2026-12-10 14:24:39 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217268
 2026-12-10 14:24:41 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-14 13:35:09 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-14 13:47:07 [INFO] django.utils.autoreload: /home/prime-focus/Documents/aba/abacash/config/settings.py changed, reloading.
+2026-12-14 13:47:09 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-14 13:48:17 [INFO] django.utils.autoreload: /home/prime-focus/Documents/aba/abacash/loans/penalties.py changed, reloading.
+2026-12-14 13:48:18 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-14 13:48:58 [INFO] django.utils.autoreload: /home/prime-focus/Documents/aba/abacash/payments/views.py changed, reloading.
+2026-12-14 13:49:00 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-14 13:49:56 [INFO] django.utils.autoreload: Watching for file changes with StatReloader

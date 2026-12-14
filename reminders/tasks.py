@@ -14,6 +14,7 @@ VPS production:
   Managed by Supervisor (see deployment guide).
 """
 
+import logging
 from datetime import timedelta
 
 from celery import shared_task
@@ -22,6 +23,8 @@ from django.utils import timezone
 from common.phone_numbers import normalize_phone_number
 
 from django_tenants.utils import get_tenant_model, tenant_context
+
+logger = logging.getLogger(__name__)
 
 
 # ------------------------------------------------------------------ #
@@ -128,6 +131,14 @@ def _check_due_payments_for_tenant():
     from loans.models import LoanSchedule
     from reminders.models import ReminderLog, ReminderSetting
     from accounts.models import CompanySettings
+    from loans.tasks import accrue_penalties_for_current_tenant
+
+    # Reminders quote total_payment + penalty_due, so bring penalties up to
+    # date first. Idempotent: periods already charged are skipped.
+    try:
+        accrue_penalties_for_current_tenant()
+    except Exception:  # reminders should still go out if accrual fails
+        logger.exception("Penalty accrual before reminders failed")
 
     company_settings = CompanySettings.get()
     if not company_settings.sms_reminders_enabled:
