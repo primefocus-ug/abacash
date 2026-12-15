@@ -2093,6 +2093,8 @@ def loan_renew(request, pk):
     selected_product = loan.product
     processing_fee_enabled = loan.processing_fee_enabled
 
+    form_error = ""
+
     if request.method == "POST":
         try:
             product_id = int(request.POST.get("product", loan.product_id) or loan.product_id)
@@ -2269,7 +2271,11 @@ def loan_renew(request, pk):
             return redirect("loans:detail", pk=new_loan.pk)
 
         except Exception as e:
-            messages.error(request, f"Renewal Error: {e}")
+            form_error = f"Renewal Error: {e}"
+            # Flash messages only render on full-page loads, so for HTMX the
+            # error must be shown inside the modal fragment itself.
+            if request.headers.get("HX-Request") != "true" and request.META.get("HTTP_HX_REQUEST") != "true":
+                messages.error(request, form_error)
 
     action_mode = request.GET.get("action", "renew").lower()
     is_reschedule = action_mode == "reschedule"
@@ -2301,6 +2307,7 @@ def loan_renew(request, pk):
             else "The current outstanding balance rolls into the new loan. Only the additional amount is disbursed as cash."
         ),
         "today": timezone.localdate(),
+        "form_error": form_error,
     }
 
     # If requested via HTMX, return only the form fragment suitable for modal
