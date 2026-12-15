@@ -386,3 +386,25 @@ UnboundLocalError: cannot access local variable 'CompanySettings' where it is no
 2026-12-14 15:58:00 [INFO] django.server: "GET /accounts/admin-panel/settings/ HTTP/1.1" 200 259125
 2026-12-14 15:58:02 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
 2026-12-14 15:58:32 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-15 19:02:29 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-15 19:02:38 [INFO] django.server: "GET / HTTP/1.1" 302 0
+2026-12-15 19:02:38 [INFO] django.server: "GET /accounts/dashboard/ HTTP/1.1" 200 272870
+2026-12-15 19:02:38 [INFO] django.server: "GET /manifest.webmanifest HTTP/1.1" 200 800
+2026-12-15 19:02:39 [WARNING] django.request: Not Found: /favicon.ico
+2026-12-15 19:02:39 [WARNING] django.server: "GET /favicon.ico HTTP/1.1" 404 3755
+2026-12-15 19:02:40 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-15 19:02:41 [INFO] django.server: "GET /loans/ HTTP/1.1" 200 217268
+2026-12-15 19:02:44 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-15 19:02:44 [INFO] django.server: "GET /loans/22c8f89c-6f85-4c55-92bd-2b44eb0132c4/ HTTP/1.1" 200 224358
+2026-12-15 19:02:46 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-15 19:02:47 [INFO] django.server: "GET /loans/22c8f89c-6f85-4c55-92bd-2b44eb0132c4/renew/ HTTP/1.1" 200 5643
+2026-12-15 19:02:49 [INFO] django.server: "POST /loans/22c8f89c-6f85-4c55-92bd-2b44eb0132c4/renew/ HTTP/1.1" 200 5936
+2026-12-15 19:03:20 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-15 19:04:13 [INFO] django.utils.autoreload: /home/prime-focus/Documents/aba/abacash/loans/views.py changed, reloading.
+2026-12-15 19:04:14 [INFO] django.utils.autoreload: Watching for file changes with StatReloader
+2026-12-15 19:04:24 [INFO] django.server: "GET /loans/22c8f89c-6f85-4c55-92bd-2b44eb0132c4/ HTTP/1.1" 200 224358
+2026-12-15 19:04:26 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365
+2026-12-15 19:04:27 [INFO] django.server: "GET /loans/22c8f89c-6f85-4c55-92bd-2b44eb0132c4/renew/ HTTP/1.1" 200 5643
+2026-12-15 19:04:31 [INFO] django.server: "POST /loans/22c8f89c-6f85-4c55-92bd-2b44eb0132c4/renew/ HTTP/1.1" 200 720
+2026-12-15 19:04:31 [INFO] django.server: "GET /loans/9c5bd242-3f19-4d31-981e-bfee9d0b602b/ HTTP/1.1" 200 224991
+2026-12-15 19:04:33 [INFO] django.server: "GET /sw.js HTTP/1.1" 200 3365

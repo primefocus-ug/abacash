@@ -2199,7 +2199,6 @@ def loan_renew(request, pk):
                     ),
                     processing_fee_enabled=processing_fee_enabled,
                     processing_fee_manually_set=not processing_fee_enabled,
-                    processing_fee_percent=fee_percent if fee_percent else None,
                     term_months=term_months,
                     repayment_frequency=frequency,
                     total_repayable=totals["total_repayable_exclusive"],
