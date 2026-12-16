@@ -1635,7 +1635,7 @@ def penalty_rule_create(request):
     if request.method == "POST":
         try:
             rule = _penalty_rule_from_post(request.POST, PenaltyRule())
-            messages.success(request, f"Penalty rule '{rule.name}' created.")
+            messages.success(request, f"Penalty rule '{rule.name}' created. To use it, tick it under Company settings → Lending rules, or pick it on a loan.")
             response = _quick_form_saved(request)
             if response:
                 return response

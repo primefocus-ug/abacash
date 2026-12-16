@@ -651,7 +651,8 @@
             </div>
 
             <hr class="divider">
-            <p class="hint" style="margin:0 0 8px;"><strong>Penalty rules</strong> — tick the rules that apply to every loan by default. Selected rules add together. A loan can use its own selection instead (set on the loan page). Manage the library under <a href="{% url 'accounts:penalty_rule_list' %}">Penalty rules</a>.</p>
+            <p class="hint" style="margin:0 0 8px;"><strong>Penalty rules</strong> — tick the rules that apply to every loan by default. Selected rules add together. A loan can use its own selection instead (set on the loan page).</p>
+            <a href="{% url 'accounts:penalty_rule_list' %}" class="btn btn-secondary btn-sm" style="margin:0 0 10px;">Manage penalty rules &rarr;</a>
             {% for rule in penalty_rules %}
             <label class="tg" style="cursor:pointer;margin-top:8px;">
               <span><strong>{{ rule.name }}</strong>
@@ -660,6 +661,7 @@
             </label>
             {% empty %}
             <p class="hint">No penalty rules yet. Without a selected rule, the loan's own penalty rate and frequency above are used.</p>
+            <a href="{% url 'accounts:penalty_rule_create' %}?template=recurring" class="btn btn-primary btn-sm" style="margin:6px 0 10px;">+ Create a late fee rule</a>
             {% endfor %}
 
             <hr class="divider">

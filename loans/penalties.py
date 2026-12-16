@@ -217,7 +217,10 @@ def _assess_rules(entry, loan, as_of, company_settings, rules):
         return ZERO
 
     period_days = _period_days(company_settings)
-    periods_overdue = penalty_periods_elapsed(days_overdue, "MONTHLY", period_days)
+    # Use the loan's own frequency (DAILY or MONTHLY), same as legacy mode, so
+    # recurring rules charge per day or per month as configured.
+    frequency = getattr(loan, "penalty_frequency", None) or "MONTHLY"
+    periods_overdue = penalty_periods_elapsed(days_overdue, frequency, period_days)
     previous_periods = entry.penalty_periods_processed
     has_recurring = any(r.rule_type == RULE_RECURRING for r in rules)
     recurring_due = has_recurring and periods_overdue > previous_periods

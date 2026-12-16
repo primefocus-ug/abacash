@@ -4815,6 +4815,16 @@
                         <span>Settings</span>
                     </a>
 
+                    <a href="{% url 'accounts:penalty_rule_list' %}"
+                       class="nav-link {% if ns == 'accounts' and name == 'penalty_rule_list' %}active{% endif %}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <line x1="19" y1="5" x2="5" y2="19"/>
+                            <circle cx="6.5" cy="6.5" r="2.5"/>
+                            <circle cx="17.5" cy="17.5" r="2.5"/>
+                        </svg>
+                        <span>Penalty rules</span>
+                    </a>
+
                     <a href="{% url 'accounts:fee_type_list' %}"
                        class="nav-link {% if ns == 'accounts' and name == 'fee_type_list' or ns == 'accounts' and name == 'fee_type_create' or ns == 'accounts' and name == 'fee_type_edit' %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

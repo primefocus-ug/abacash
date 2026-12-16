@@ -1,27 +1,83 @@
 {% extends "base.html" %}
-{% block title %}Penalty Rules{% endblock %}{% block page_title %}Penalty Rules{% endblock %}{% block topbar_actions %}<a href="{% url 'accounts:penalty_rule_create' %}" class="btn btn-primary btn-sm" hx-get="{% url 'accounts:penalty_rule_create' %}" hx-target="#modal-body" hx-select="#quick-form-content" hx-swap="innerHTML">+ Add Rule</a>{% endblock %}
+{% block title %}Penalty Rules{% endblock %}
+{% block page_title %}Penalty Rules{% endblock %}
+{% block topbar_actions %}
+<a href="{% url 'accounts:penalty_rule_create' %}" class="btn btn-primary btn-sm"
+   hx-get="{% url 'accounts:penalty_rule_create' %}" hx-target="#modal-body"
+   hx-select="#quick-form-content" hx-swap="innerHTML">+ New rule</a>
+{% endblock %}
+
 {% block content %}
+<style>
+  .pr-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+  .pr-step { padding: 14px; border-radius: var(--radius-sm, 8px); background: var(--surface-2, rgba(255,255,255,.04)); font-size: 13px; line-height: 1.5; }
+  .pr-step b { display: block; margin-bottom: 4px; }
+  .pr-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 4px 0; }
+  .pr-quick a { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: var(--radius-sm, 8px); border: 1px solid var(--line, rgba(255,255,255,.12)); text-decoration: none; color: inherit; }
+  .pr-quick a:hover { border-color: var(--accent, #3b82f6); }
+  .pr-quick span { font-size: 12px; opacity: .7; line-height: 1.4; }
+  .pr-amt { font-family: var(--font-mono, monospace); white-space: nowrap; }
+  @media (max-width: 720px) {
+    .pr-steps, .pr-quick { grid-template-columns: 1fr; }
+  }
+</style>
+
 <div class="card">
-  <div class="card-header"><span class="card-title">Rule library</span></div>
   <div class="card-body">
-    <p class="hint">Build the late-payment rules your company uses. Choose which apply by default in <a href="{% url 'accounts:company_settings' %}">Company settings → Lending rules</a>, or pick a different set for an individual loan on its loan page. Selected rules add together. Cap rules limit the total penalty on an installment.</p>
+    <div class="pr-steps">
+      <div class="pr-step"><b>1. Create a rule</b>Describe the fee once here, for example a daily late fee.</div>
+      <div class="pr-step"><b>2. Choose a default</b>Tick the rules that apply to all loans in <a href="{% url 'accounts:company_settings' %}">Company settings → Lending rules</a>.</div>
+      <div class="pr-step"><b>3. Override per loan</b>Each loan can use its own selection on its loan page.</div>
+    </div>
   </div>
+</div>
+
+{% if rules %}
+<div class="card" style="margin-top:16px;">
+  <div class="card-header"><span class="card-title">Your rules</span></div>
   <div class="table-wrap"><table class="aba-table">
-    <thead><tr><th>Name</th><th>Type</th><th>Value</th><th>Loans using it</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>What it does</th><th>Amount</th><th>Used by</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for rule in rules %}
       <tr>
-        <td>{{ rule.name }}<div class="text-sm text-muted">{{ rule.description }}</div></td>
+        <td>
+          <strong>{{ rule.name }}</strong>
+          {% if rule.description %}<div class="text-sm text-muted">{{ rule.description }}</div>{% endif %}
+        </td>
         <td>{{ rule.get_rule_type_display }}</td>
-        <td class="mono">{{ rule.value }}{% if rule.is_percent %}%{% else %} UGX{% endif %}</td>
-        <td>{{ rule.loan_count }}</td>
-        <td>{{ rule.is_active|yesno:"Active,Inactive" }}</td>
-        <td><a class="btn btn-secondary btn-sm" href="{% url 'accounts:penalty_rule_edit' rule.pk %}" hx-get="{% url 'accounts:penalty_rule_edit' rule.pk %}" hx-target="#modal-body" hx-select="#quick-form-content" hx-swap="innerHTML">Edit</a></td>
+        <td class="pr-amt">{{ rule.value }}{% if rule.is_percent %}%{% else %} UGX{% endif %}</td>
+        <td>{{ rule.loan_count }} loan{{ rule.loan_count|pluralize }}</td>
+        <td>
+          {% if rule.is_active %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-muted">Paused</span>{% endif %}
+        </td>
+        <td><a class="btn btn-secondary btn-sm" href="{% url 'accounts:penalty_rule_edit' rule.pk %}"
+               hx-get="{% url 'accounts:penalty_rule_edit' rule.pk %}" hx-target="#modal-body"
+               hx-select="#quick-form-content" hx-swap="innerHTML">Edit</a></td>
       </tr>
-    {% empty %}
-      <tr><td colspan="6">No penalty rules yet. Add one to start building your penalty policy.</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
 </div>
+{% else %}
+<div class="card" style="margin-top:16px;">
+  <div class="card-header"><span class="card-title">Start with a common rule</span></div>
+  <div class="card-body">
+    <p class="hint" style="margin:0 0 12px;">No rules yet. Pick one to get started; the form will be filled in for you.</p>
+    <div class="pr-quick">
+      <a href="{% url 'accounts:penalty_rule_create' %}?template=recurring">
+        <strong>Recurring late fee</strong>
+        <span>Charged every period an installment stays unpaid.</span>
+      </a>
+      <a href="{% url 'accounts:penalty_rule_create' %}?template=one_time">
+        <strong>One-time late fee</strong>
+        <span>Charged once for each late installment.</span>
+      </a>
+      <a href="{% url 'accounts:penalty_rule_create' %}?template=cap">
+        <strong>Maximum penalty cap</strong>
+        <span>Stops total penalties going above a set share of the installment.</span>
+      </a>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

@@ -1,20 +1,200 @@
 {% extends "base.html" %}
-{% block title %}{{ title }}{% endblock %}{% block page_title %}{{ title }}{% endblock %}{% block topbar_actions %}<a href="{% url 'accounts:penalty_rule_list' %}" class="btn btn-secondary btn-sm">Back</a>{% endblock %}
-{% block content %}<div id="quick-form-content">{% include "accounts/includes/quick_form_messages.html" %}<div class="card"><div class="card-body"><form method="post" hx-post="{{ request.get_full_path }}" hx-target="#modal-body" hx-select="#quick-form-content" hx-swap="innerHTML">{% csrf_token %}
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
-  <div><label>Name</label><input name="name" required maxlength="120" value="{{ rule.name|default:'' }}"></div>
-  <div><label>Rule type</label>
-    <select name="rule_type" required>
-      {% for value, label in rule_type_choices %}
-      <option value="{{ value }}" {% if rule.rule_type == value %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block topbar_actions %}<a href="{% url 'accounts:penalty_rule_list' %}" class="btn btn-secondary btn-sm">← Back</a>{% endblock %}
+
+{% block content %}
+<div id="quick-form-content">
+  {% include "accounts/includes/quick_form_messages.html" %}
+
+  <style>
+    .pr-templates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+    .pr-template {
+      text-align: left; display: flex; flex-direction: column; gap: 4px;
+      padding: 12px 14px; border-radius: 10px; cursor: pointer;
+      border: 1px solid var(--border, rgba(255,255,255,.12));
+      background: var(--surface-2, rgba(255,255,255,.03)); color: inherit;
+      font: inherit;
+    }
+    .pr-template:hover { border-color: var(--accent, #3b82f6); }
+    .pr-template.is-selected { border-color: var(--accent, #3b82f6); box-shadow: 0 0 0 1px var(--accent, #3b82f6) inset; }
+    .pr-template strong { font-size: 13px; font-weight: 600; }
+    .pr-template span { font-size: 12px; opacity: .7; line-height: 1.4; }
+    .pr-divider { height: 1px; background: var(--border, rgba(255,255,255,.08)); margin: 4px 0 20px; }
+    .pr-explain { font-size: 13px; line-height: 1.5; opacity: .8; margin-top: 6px; }
+    .pr-example {
+      margin-top: 4px; padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5;
+      background: var(--surface-2, rgba(255,255,255,.03)); border: 1px solid var(--border, rgba(255,255,255,.08));
+    }
+    .pr-check { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
+    .pr-check input { width: 16px; height: 16px; margin: 0; }
+    .pr-actions { display: flex; gap: 10px; margin-top: 22px; }
+    @media (max-width: 640px) {
+      .pr-templates { grid-template-columns: 1fr; }
+      .pr-row { grid-template-columns: 1fr !important; }
+    }
+  </style>
+
+  <div style="max-width:720px;">
+    <div class="card">
+      <div class="card-body">
+
+        {% if action == "create" %}
+        <div class="form-label" style="margin-bottom:8px;">Start from a common rule</div>
+        <div class="pr-templates">
+          <button type="button" class="pr-template" data-template="recurring">
+            <strong>Recurring late fee</strong>
+            <span>Charged every period an installment stays unpaid.</span>
+          </button>
+          <button type="button" class="pr-template" data-template="one_time">
+            <strong>One-time late fee</strong>
+            <span>Charged once for each late installment.</span>
+          </button>
+          <button type="button" class="pr-template" data-template="cap">
+            <strong>Maximum penalty cap</strong>
+            <span>Stops total penalties going above a set share.</span>
+          </button>
+        </div>
+        <div class="pr-divider"></div>
+        {% endif %}
+
+        <form method="post" id="penalty-rule-form"
+              hx-post="{{ request.get_full_path }}" hx-target="#modal-body"
+              hx-select="#quick-form-content" hx-swap="innerHTML">
+          {% csrf_token %}
+
+          <div class="form-group">
+            <label class="form-label" for="pr-name">Name</label>
+            <input id="pr-name" class="form-control" type="text" name="name" required maxlength="120"
+                   placeholder="e.g. Standard late fee" value="{{ rule.name|default:'' }}">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="pr-type">What should this rule do?</label>
+            <select id="pr-type" class="form-control" name="rule_type" required>
+              {% for value, label in rule_type_choices %}
+              <option value="{{ value }}" {% if rule.rule_type == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <div class="pr-explain" id="pr-explain"></div>
+          </div>
+
+          <div class="form-row pr-row">
+            <div class="form-group">
+              <label class="form-label" for="pr-value" id="pr-value-label">Amount</label>
+              <input id="pr-value" class="form-control" type="number" name="value" required min="0.01" step="0.01"
+                     value="{{ rule.value|default_if_none:'' }}">
+              <div class="form-hint" id="pr-value-hint"></div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Status</label>
+              <label class="pr-check">
+                <input type="checkbox" name="is_active" {% if rule.is_active|default:True %}checked{% endif %}>
+                <span>Available for loans</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="pr-desc">Description <span class="form-hint">(optional, shown on loan terms)</span></label>
+            <textarea id="pr-desc" class="form-control" name="description" rows="2"
+                      placeholder="e.g. Charged on overdue balances after the grace period.">{{ rule.description|default:'' }}</textarea>
+          </div>
+
+          <div class="pr-example" id="pr-example"></div>
+
+          <input type="hidden" name="sort_order" value="{{ rule.sort_order|default:0 }}">
+
+          <div class="pr-actions">
+            <button class="btn btn-primary" type="submit">Save rule</button>
+            <a href="{% url 'accounts:penalty_rule_list' %}" class="btn btn-secondary" data-quick-form-cancel>Cancel</a>
+          </div>
+        </form>
+
+      </div>
+    </div>
   </div>
-  <div><label>Value (% for percent rules, UGX for flat)</label><input type="number" name="value" required min="0.01" step="0.01" value="{{ rule.value|default_if_none:'' }}"></div>
-  <div><label>Sort order</label><input type="number" name="sort_order" min="0" step="1" value="{{ rule.sort_order|default:0 }}"></div>
+
+  <script>
+  (function () {
+    var form = document.getElementById('penalty-rule-form');
+    if (!form) return;
+
+    var TYPE_INFO = {
+      ONE_TIME_PERCENT: { explain: 'A single fee on the late installment. It is charged once, not repeated.',
+        label: 'Fee (%)', unit: '%', hint: 'Percent of the late installment. Example: 5 means 5% of the installment.' },
+      ONE_TIME_FLAT: { explain: 'A fixed amount charged once for each late installment.',
+        label: 'Fee (UGX)', unit: 'UGX', hint: 'Fixed amount in UGX.' },
+      RECURRING: { explain: 'Charged again every period the installment stays unpaid. The period is daily or monthly, as set on each loan. Only one recurring rule can be active at a time.',
+        label: 'Rate per period (%)', unit: '%', hint: 'Use 0.1 for a daily rate, or 2 for a monthly rate, depending on the loan.' },
+      CAP_PERCENT: { explain: 'Limits total penalties on an installment to this share of the installment. Use it with a fee rule, otherwise there is nothing to limit.',
+        label: 'Maximum (% of installment)', unit: '%', hint: 'Example: 20 means penalties never exceed 20% of the installment.' }
+    };
+
+    var TEMPLATES = {
+      recurring: { name: 'Recurring late fee', type: 'RECURRING', value: '0.1' },
+      one_time:  { name: 'One-time late fee', type: 'ONE_TIME_PERCENT', value: '5' },
+      cap:       { name: 'Maximum penalty cap', type: 'CAP_PERCENT', value: '20' }
+    };
+
+    var typeEl = document.getElementById('pr-type');
+    var valueEl = document.getElementById('pr-value');
+    var nameEl = document.getElementById('pr-name');
+    var explain = document.getElementById('pr-explain');
+    var lblEl = document.getElementById('pr-value-label');
+    var hintEl = document.getElementById('pr-value-hint');
+    var exEl = document.getElementById('pr-example');
+    var SAMPLE = 100000;
+
+    function fmt(n) { return 'UGX ' + Math.round(n).toLocaleString('en-US'); }
+
+    function renderExample() {
+      var t = typeEl.value, v = parseFloat(valueEl.value);
+      if (!v || v <= 0) { exEl.textContent = 'Enter an amount to see an example.'; return; }
+      var msg;
+      if (t === 'ONE_TIME_PERCENT') {
+        msg = 'Example: on a ' + fmt(SAMPLE) + ' late installment, this adds ' + fmt(SAMPLE * v / 100) + ' once.';
+      } else if (t === 'ONE_TIME_FLAT') {
+        msg = 'Example: on any late installment, this adds ' + fmt(v) + ' once.';
+      } else if (t === 'RECURRING') {
+        msg = 'Example: on a ' + fmt(SAMPLE) + ' installment 10 days late, this adds about ' +
+              fmt(SAMPLE * v / 100 * 10) + ' on a daily loan, or ' + fmt(SAMPLE * v / 100) + ' on a monthly loan.';
+      } else {
+        msg = 'Example: on a ' + fmt(SAMPLE) + ' installment, total penalties will never go above ' + fmt(SAMPLE * v / 100) + '.';
+      }
+      exEl.textContent = msg;
+    }
+
+    function renderType() {
+      var info = TYPE_INFO[typeEl.value] || TYPE_INFO.RECURRING;
+      explain.textContent = info.explain;
+      lblEl.textContent = info.label;
+      hintEl.textContent = info.hint;
+      renderExample();
+    }
+
+    function applyTemplate(key) {
+      var t = TEMPLATES[key];
+      if (!t) return;
+      nameEl.value = t.name;
+      typeEl.value = t.type;
+      valueEl.value = t.value;
+      document.querySelectorAll('.pr-template').forEach(function (b) {
+        b.classList.toggle('is-selected', b.dataset.template === key);
+      });
+      renderType();
+    }
+
+    document.querySelectorAll('.pr-template').forEach(function (b) {
+      b.addEventListener('click', function () { applyTemplate(b.dataset.template); });
+    });
+    typeEl.addEventListener('change', renderType);
+    valueEl.addEventListener('input', renderExample);
+
+    var preset = new URLSearchParams(window.location.search).get('template');
+    if (preset && TEMPLATES[preset] && !valueEl.value) applyTemplate(preset);
+    else renderType();
+  })();
+  </script>
 </div>
-<div style="margin-top:14px"><label>Description (shown to staff and on the loan)</label><textarea name="description" rows="3">{{ rule.description|default:'' }}</textarea></div>
-<p class="hint" style="margin-top:10px">One-time: charged once per late installment, on the first day after grace. Recurring: charged each penalty period the installment stays unpaid (only one recurring rule may be active). Cap: limits the total penalty on an installment to this % of its amount.</p>
-<label style="display:flex;gap:10px;margin-top:14px"><input type="checkbox" name="is_active" {% if rule.is_active|default:True %}checked{% endif %}> Active</label>
-<button class="btn btn-primary" style="margin-top:18px">Save Rule</button><a href="{% url 'accounts:penalty_rule_list' %}" class="btn btn-secondary" data-quick-form-cancel>Cancel</a>
-</form></div></div></div>{% endblock %}
+{% endblock %}
